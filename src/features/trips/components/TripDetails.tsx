@@ -7,26 +7,28 @@ import {
   ArrowLeft,
   CalendarDays,
   Clock,
-  Map,
   MapPin,
   Pencil,
   Trash2,
 } from 'lucide-react';
 import DeleteTripDialog from '@/features/trips/components/DeleteTripDialog';
 import TripFormDialog from '@/features/trips/components/TripFormDialog';
+import PlacesSection from '@/features/trip-places/components/PlacesSection';
 import {
   formatTripDate,
   formatTripDateRange,
   TRIP_STATUS_LABELS,
 } from '@/features/trips/lib/trip-format';
+import type { PlaceDto } from '@/types/place';
 import type { TripDto } from '@/types/trip';
 import './Trips.css';
 
 type TripDetailsProps = {
   trip: TripDto;
+  initialPlaces: PlaceDto[];
 };
 
-export default function TripDetails({ trip }: TripDetailsProps) {
+export default function TripDetails({ trip, initialPlaces }: TripDetailsProps) {
   const router = useRouter();
   const [currentTrip, setCurrentTrip] = useState(trip);
   const [formOpen, setFormOpen] = useState(false);
@@ -112,21 +114,7 @@ export default function TripDetails({ trip }: TripDetailsProps) {
         )}
       </div>
 
-      <div className="trip-placeholder">
-        <div className="trip-placeholder-text">
-          <Map aria-hidden="true" size={26} />
-          <div>
-            <h3>Places &amp; itinerary</h3>
-            <p>
-              Location planning for this trip is coming in a later phase. Your
-              trip details are safely saved.
-            </p>
-          </div>
-        </div>
-        <button className="trip-btn trip-btn-ghost" type="button" disabled>
-          Add location
-        </button>
-      </div>
+      <PlacesSection tripId={currentTrip.id} initialPlaces={initialPlaces} />
 
       <TripFormDialog
         open={formOpen}

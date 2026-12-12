@@ -10,7 +10,7 @@ export default function NotFound() {
           The page you are looking for does not exist.
         </p>
         <Link className="nav-tab active" href="/">
-          Back to Nearby Locations
+          Back to home
         </Link>
       </div>
     </AppShell>

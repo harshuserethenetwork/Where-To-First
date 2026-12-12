@@ -5,13 +5,6 @@ import nextTs from 'eslint-config-next/typescript';
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  {
-    files: ['src/features/places/components/LocationsList.tsx'],
-    rules: {
-      'react-hooks/set-state-in-effect': 'off',
-      '@next/next/no-img-element': 'off',
-    },
-  },
   globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts']),
 ]);
 

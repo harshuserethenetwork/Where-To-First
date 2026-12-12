@@ -10,6 +10,7 @@ type DialogProps = {
   description?: string;
   onClose: () => void;
   children: ReactNode;
+  panelClassName?: string;
 };
 
 export default function Dialog({
@@ -18,6 +19,7 @@ export default function Dialog({
   description,
   onClose,
   children,
+  panelClassName,
 }: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -65,7 +67,7 @@ export default function Dialog({
       }}
     >
       <div
-        className="dialog-panel"
+        className={panelClassName ? `dialog-panel ${panelClassName}` : 'dialog-panel'}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
