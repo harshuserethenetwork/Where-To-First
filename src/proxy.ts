@@ -19,5 +19,5 @@ export default auth((request) => {
 });
 
 export const config = {
-  matcher: ['/', '/manage', '/manage/:path*', '/trips', '/trips/:path*'],
+  matcher: ['/', '/trips', '/trips/:path*'],
 };

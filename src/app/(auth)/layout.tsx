@@ -12,16 +12,16 @@ export default function AuthLayout({ children }: Readonly<{ children: ReactNode 
           </Link>
           <div>
             <p className="auth-brand-eyebrow">Explore with confidence</p>
-            <h2>Find the places that matter, in the order that makes sense.</h2>
+            <h2>Plan the trip, then save every place worth visiting.</h2>
             <p>
-              Sign in to keep your location list, manage places, and get back to the
-              dashboard quickly.
+              Sign in to organize your trips, keep tourist locations in one
+              place, and pick up where you left off.
             </p>
           </div>
           <ul className="auth-brand-points">
-            <li>Distances from your current location</li>
-            <li>Opening hours at a glance</li>
-            <li>One shared place list to manage</li>
+            <li>Trips with dates and status</li>
+            <li>Saved locations with coordinates and categories</li>
+            <li>Weekly opening hours and destination timezones</li>
           </ul>
         </section>
         <section className="auth-card">{children}</section>

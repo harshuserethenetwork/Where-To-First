@@ -64,8 +64,8 @@ export default function DeleteTripDialog({
     >
       <div className="trip-delete-body">
         <p>
-          Delete <strong>{trip.name}</strong>? The trip and its saved details will
-          be removed.
+          Delete <strong>{trip.name}</strong>? The trip, its saved details, and all
+          of its locations will be removed.
         </p>
         {error ? (
           <div className="trip-form-error" role="alert">

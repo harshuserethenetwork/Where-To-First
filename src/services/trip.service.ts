@@ -1,5 +1,8 @@
 import 'server-only';
+import mongoose from 'mongoose';
 import { connectDB } from '@/lib/db/mongoose';
+import { logger } from '@/lib/logger';
+import { Place } from '@/models/Place';
 import { Trip, type TripDocument } from '@/models/Trip';
 import type { CreateTripInput, UpdateTripInput } from '@/features/trips/validations/trip';
 import type { TripDto, TripStatus } from '@/types/trip';
@@ -106,7 +109,80 @@ export async function deleteTrip(
 
   await connectDB();
 
-  const trip = await Trip.findOneAndDelete({ _id: tripId, userId });
+  try {
+    return await deleteTripInTransaction(userId, tripId);
+  } catch (error) {
+    if (!isTransactionUnsupportedError(error)) {
+      throw error;
+    }
 
-  return trip ? toTripDto(trip) : null;
+    logger.warn(
+      'MongoDB transactions are unavailable; falling back to ordered place cleanup.',
+      { tripId }
+    );
+
+    return deleteTripWithFallback(userId, tripId);
+  }
+}
+
+async function deleteTripInTransaction(
+  userId: string,
+  tripId: string
+): Promise<TripDto | null> {
+  const session = await mongoose.startSession();
+
+  try {
+    let deletedTrip: TripDocument | null = null;
+
+    await session.withTransaction(async () => {
+      deletedTrip = await Trip.findOneAndDelete({
+        _id: tripId,
+        userId,
+      }).session(session);
+
+      if (deletedTrip) {
+        await Place.deleteMany({
+          tripId: deletedTrip._id,
+          userId,
+        }).session(session);
+      }
+    });
+
+    return deletedTrip ? toTripDto(deletedTrip) : null;
+  } finally {
+    await session.endSession();
+  }
+}
+
+/**
+ * Fallback for deployments without transaction support (for example a
+ * standalone MongoDB instance in local development). Places are deleted first
+ * so a partially completed operation can never leave orphaned place records.
+ * The only residual risk is losing places if the trip delete itself fails.
+ */
+async function deleteTripWithFallback(
+  userId: string,
+  tripId: string
+): Promise<TripDto | null> {
+  const existingTrip = await Trip.findOne({ _id: tripId, userId });
+
+  if (!existingTrip) {
+    return null;
+  }
+
+  await Place.deleteMany({ tripId: existingTrip._id, userId });
+
+  const deletedTrip = await Trip.findOneAndDelete({ _id: tripId, userId });
+
+  return deletedTrip ? toTripDto(deletedTrip) : null;
+}
+
+function isTransactionUnsupportedError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  return /transaction numbers are only allowed|transaction support is not available|does not support transactions/i.test(
+    error.message
+  );
 }

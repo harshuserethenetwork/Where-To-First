@@ -1,5 +1,6 @@
 import TripDetails from '@/features/trips/components/TripDetails';
 import { requireAuth } from '@/lib/auth/session';
+import { listPlaces } from '@/services/place.service';
 import { getTripById } from '@/services/trip.service';
 import { notFound } from 'next/navigation';
 
@@ -18,5 +19,7 @@ export default async function TripDetailsPage({ params }: TripDetailsPageProps) 
     notFound();
   }
 
-  return <TripDetails trip={trip} />;
+  const places = (await listPlaces(user.id, trip.id)) ?? [];
+
+  return <TripDetails trip={trip} initialPlaces={places} />;
 }

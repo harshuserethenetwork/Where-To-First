@@ -12,14 +12,13 @@ type SiteHeaderProps = {
 
 function SiteHeader({ user }: SiteHeaderProps) {
   const pathname = usePathname();
-  const isNearby = pathname === '/';
-  const isManage = pathname.startsWith('/manage');
+  const isHome = pathname === '/';
   const isTrips = pathname.startsWith('/trips');
 
   return (
     <div className="app-header">
       <div className="app-header-top">
-        <h1 className="app-title">Location Tracker</h1>
+        <h1 className="app-title">Where To First</h1>
         {user ? (
           <div className="user-menu">
             <div className="user-details">
@@ -36,11 +35,8 @@ function SiteHeader({ user }: SiteHeaderProps) {
         ) : null}
       </div>
       <div className="nav-tabs">
-        <Link className={`nav-tab ${isNearby ? 'active' : ''}`} href="/">
-          Nearby Locations
-        </Link>
-        <Link className={`nav-tab ${isManage ? 'active' : ''}`} href="/manage">
-          Manage Locations
+        <Link className={`nav-tab ${isHome ? 'active' : ''}`} href="/">
+          Home
         </Link>
         <Link className={`nav-tab ${isTrips ? 'active' : ''}`} href="/trips">
           Trips

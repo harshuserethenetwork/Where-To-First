@@ -1,6 +1,6 @@
 # Where To First
 
-A trip planner and location explorer for Vrindavan and nearby areas. Create an account, manage your trips, browse nearby places, see opening hours and distances from your location, and manage the location dataset.
+A trip planner for Vrindavan and nearby areas. Create an account, manage your trips, and save the tourist locations you want to visit in each trip with coordinates, categories, timezones, and weekly opening hours.
 
 ## Tech Stack
 
@@ -14,6 +14,7 @@ A trip planner and location explorer for Vrindavan and nearby areas. Create an a
 - Auth.js v5 (credentials)
 - React Hook Form
 - Zod
+- Vitest
 - bcryptjs
 
 ## Getting Started
@@ -90,6 +91,7 @@ Open http://localhost:3000.
 | `npm run start` | Start the production server (after build) |
 | `npm run lint` | Run ESLint |
 | `npm run typecheck` | Run the TypeScript compiler without emitting files |
+| `npm test` | Run the Vitest suite once |
 
 ## Routes
 
@@ -97,17 +99,18 @@ Open http://localhost:3000.
 | --- | --- |
 | `/login` | Sign in with email and password |
 | `/register` | Create an account |
-| `/` | Authenticated Nearby Locations, sorted by distance from your current location |
-| `/manage` | Authenticated Manage Locations, edit the in-memory dataset and export it as JSON |
+| `/` | Authenticated home page with the user's trips |
 | `/trips` | Authenticated trip dashboard with create, edit, and delete |
-| `/trips/[tripId]` | Authenticated trip details |
+| `/trips/[tripId]` | Authenticated trip details with place management |
 | `/api/auth/[...nextauth]` | Auth.js session and callback endpoints |
 | `/api/auth/register` | Account registration API, rate limited |
 | `/api/trips` | List or create trips for the signed-in user |
 | `/api/trips/[tripId]` | Get, update, or delete a trip owned by the signed-in user |
+| `/api/trips/[tripId]/places` | List or create places for an owned trip |
+| `/api/places/[placeId]` | Get, update, or delete a place owned by the signed-in user |
 | `/api/health` | Application and MongoDB connectivity health check |
 
-`/`, `/manage`, and `/trips` are protected by the proxy and dashboard layout. Unknown URLs render the shared not-found page.
+`/` and `/trips` are protected by the proxy and dashboard layout. Unknown URLs render the shared not-found page.
 
 ## Authentication
 
@@ -131,7 +134,23 @@ DELETE /api/trips/:tripId
 
 Successful responses use `{ "ok": true, "data": { "trip": ... } }` or `{ "ok": true, "data": { "trips": [...] } }`. Errors use `{ "ok": false, "error": { "code": "...", "message": "..." } }`.
 
-Trip place selection is intentionally deferred to a later phase. The details page shows a placeholder for future itinerary planning.
+## Place Management
+
+Each place belongs to exactly one trip and one authenticated user. A place stores a name, optional description, category, address, and image URL, required latitude and longitude, an IANA timezone, and an optional weekly opening-hours schedule (Sunday = `0` through Saturday = `6`, matching `Date#getDay()`). Closed days do not require opening or closing times, and duplicate weekdays are rejected.
+
+```text
+GET    /api/trips/:tripId/places
+POST   /api/trips/:tripId/places
+GET    /api/places/:placeId
+PATCH  /api/places/:placeId
+DELETE /api/places/:placeId
+```
+
+Every request requires a session. The user id always comes from the server-side session, never the request body. Listing or creating places verifies that the trip belongs to the signed-in user, and every place read, update, or delete is matched against both the place id and the user id. Malformed ObjectIds return `400 VALIDATION_ERROR`; foreign resources return `404` so their existence is not disclosed.
+
+Places use a compound `{ tripId: 1, userId: 1 }` index plus indexes for owner listing and trip/name lookup. Deleting a trip cascades to its places inside a MongoDB transaction. If the deployment does not support transactions (for example a standalone local MongoDB), the service falls back to deleting places first and then the trip, so orphaned place records are never left behind.
+
+The trip details page shows the place list with image fallbacks, an empty state, and create, edit, and delete dialogs.
 
 ## Health Check
 
@@ -169,8 +188,7 @@ src/
 ├─ app/
 │  ├─ (dashboard)/
 │  │  ├─ layout.tsx           # Authenticated app shell
-│  │  ├─ page.tsx             # "/" nearby locations
-│  │  ├─ manage/page.tsx      # "/manage" location editor
+│  │  ├─ page.tsx             # "/" trips overview (same dashboard)
 │  │  └─ trips/
 │  │     ├─ page.tsx          # "/trips" trip dashboard
 │  │     ├─ loading.tsx
@@ -185,6 +203,8 @@ src/
 │  │  ├─ auth/register/route.ts
 │  │  ├─ trips/route.ts       # GET/POST /api/trips
 │  │  ├─ trips/[tripId]/route.ts
+│  │  ├─ trips/[tripId]/places/route.ts  # GET/POST trip places
+│  │  ├─ places/[placeId]/route.ts       # GET/PATCH/DELETE place
 │  │  └─ health/route.ts
 │  ├─ login/page.tsx
 │  ├─ register/page.tsx
@@ -210,10 +230,10 @@ src/
 │  │  ├─ components/
 │  │  ├─ lib/rate-limit-policy.ts
 │  │  └─ validations/auth.ts
-│  ├─ location/lib/distance.ts
-│  ├─ places/
+│  ├─ trip-places/
 │  │  ├─ components/
-│  │  └─ lib/opening-hours.ts
+│  │  ├─ lib/
+│  │  └─ validations/place.ts
 │  └─ trips/
 │     ├─ components/
 │     ├─ lib/
@@ -228,20 +248,20 @@ src/
 │  ├─ env.ts
 │  └─ logger.ts
 ├─ models/
+│  ├─ Place.ts
 │  ├─ Trip.ts
 │  ├─ User.ts
 │  └─ RateLimit.ts
 ├─ services/
 │  ├─ health.service.ts
+│  ├─ place.service.ts
 │  ├─ trip.service.ts
 │  └─ user.service.ts
 ├─ types/
 │  ├─ api.ts
 │  ├─ auth.ts
-│  ├─ location.ts
+│  ├─ place.ts
 │  └─ trip.ts
-└─ data/
-   └─ locations.json
 ```
 
 ## Environment Variables
@@ -262,7 +282,7 @@ Rules:
 
 ## Data
 
-Users, rate-limit counters, and trips are persisted in MongoDB. Location records currently live in `src/data/locations.json`. The `/manage` page edits the location dataset in memory and can export the current list as `locations.json`; those edits are not persisted to a server. Trip place selection and location persistence are planned for later phases.
+Users, rate-limit counters, trips, and places are persisted in MongoDB. Places are stored in their own collection and are always scoped by trip and user. No location data is bundled with the application.
 
 ## Architecture Notes
 
@@ -270,7 +290,9 @@ Users, rate-limit counters, and trips are persisted in MongoDB. Location records
 - The App Router owns routing and composition; feature code lives under `src/features`.
 - Database and environment configuration are server-only.
 - The Mongoose connection is cached globally to reuse connections and survive development hot reloads.
-- Trip data access is centralized in `trip.service.ts`, scoped by session user id, and prepared for future place cleanup on trip deletion.
+- Trip and place data access is centralized in `trip.service.ts` and `place.service.ts`, scoped by session user id. Deleting a trip removes its places transactionally, with a documented fallback for deployments without transactions.
+- Place CRUD UI lives in `src/features/trip-places`; the home page and `/trips` both render the trip dashboard from MongoDB.
+- Unit tests use Vitest with mocked Mongoose models; `server-only` is aliased to a no-op in `vitest.config.ts`.
 - API routes return consistent `{ ok, data }` or `{ ok, error }` responses.
 - Errors are centralized and mapped to safe public messages.
 
