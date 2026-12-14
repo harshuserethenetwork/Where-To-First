@@ -10,6 +10,8 @@ import {
   rankPlacesByDistance,
   type Coordinates,
 } from '@/features/trip-places/lib/distance';
+import { getOpeningStatus } from '@/features/trip-places/lib/opening-status';
+import { useNow } from '@/features/trip-places/lib/use-now';
 import type { PlaceDto } from '@/types/place';
 import './TripPlaces.css';
 
@@ -38,6 +40,7 @@ export default function PlacesSection({
   initialPlaces,
 }: PlacesSectionProps) {
   const router = useRouter();
+  const { now, refresh: refreshNow } = useNow();
   const [places, setPlaces] = useState(initialPlaces);
   const [sortMode, setSortMode] = useState<SortMode>('recent');
   const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
@@ -61,6 +64,16 @@ export default function PlacesSection({
       rankedPlaces.map(({ place, distanceKm }) => [place.id, distanceKm])
     );
   }, [rankedPlaces]);
+
+  const statusByPlaceId = useMemo(() => {
+    if (!now) {
+      return null;
+    }
+
+    return new Map(
+      places.map((place) => [place.id, getOpeningStatus(place, now)])
+    );
+  }, [places, now]);
 
   const visiblePlaces =
     sortMode === 'distance' && rankedPlaces
@@ -136,6 +149,7 @@ export default function PlacesSection({
         ? current.map((place) => (place.id === saved.id ? saved : place))
         : [saved, ...current];
     });
+    refreshNow();
     router.refresh();
   }
 
@@ -233,6 +247,7 @@ export default function PlacesSection({
                 key={place.id}
                 place={place}
                 distanceKm={distanceByPlaceId?.get(place.id) ?? null}
+                openingStatus={statusByPlaceId?.get(place.id) ?? null}
                 onEdit={openEdit}
                 onDelete={setDeletingPlace}
               />

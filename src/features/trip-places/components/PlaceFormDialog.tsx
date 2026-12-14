@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { LoaderCircle, Plus, Save } from 'lucide-react';
 import Dialog from '@/components/shared/Dialog';
+import OpeningHoursEditor, {
+  createDefaultSchedule,
+} from '@/features/trip-places/components/OpeningHoursEditor';
 import {
   createPlaceRequest,
   updatePlaceRequest,
@@ -15,11 +18,7 @@ import {
   type CreatePlaceInput,
   type PlaceFormInput,
 } from '@/features/trip-places/validations/place';
-import {
-  DAY_LABELS,
-  ORDERED_WEEKDAYS,
-  type PlaceDto,
-} from '@/types/place';
+import { ORDERED_WEEKDAYS, type PlaceDto } from '@/types/place';
 import './TripPlaces.css';
 
 type PlaceFormDialogProps = {
@@ -31,17 +30,6 @@ type PlaceFormDialogProps = {
   onSaved: (place: PlaceDto) => void;
 };
 
-type OpeningHoursFormValue = NonNullable<PlaceFormInput['openingHours']>[number];
-
-function buildDefaultSchedule(): OpeningHoursFormValue[] {
-  return ORDERED_WEEKDAYS.map((dayOfWeek) => ({
-    dayOfWeek,
-    isClosed: false,
-    openTime: '09:00',
-    closeTime: '17:00',
-  }));
-}
-
 function emptyValues(): PlaceFormInput {
   return {
     name: '',
@@ -52,7 +40,7 @@ function emptyValues(): PlaceFormInput {
     latitude: '',
     longitude: '',
     timezone: '',
-    openingHours: buildDefaultSchedule(),
+    openingHours: createDefaultSchedule(),
   };
 }
 
@@ -80,11 +68,47 @@ function toFormValues(place?: PlaceDto | null): PlaceFormInput {
       return {
         dayOfWeek,
         isClosed: existing ? existing.isClosed : true,
-        openTime: existing?.openTime ?? '',
-        closeTime: existing?.closeTime ?? '',
+        is24Hours: existing?.is24Hours ?? false,
+        periods: (existing?.periods ?? []).map((period) => ({ ...period })),
       };
     }),
   };
+}
+
+function firstErrorMessage(error: unknown): string | null {
+  if (!error) {
+    return null;
+  }
+
+  if (Array.isArray(error)) {
+    for (const item of error) {
+      const message = firstErrorMessage(item);
+
+      if (message) {
+        return message;
+      }
+    }
+
+    return null;
+  }
+
+  if (typeof error === 'object') {
+    const record = error as Record<string, unknown>;
+
+    if (typeof record.message === 'string' && record.message) {
+      return record.message;
+    }
+
+    for (const value of Object.values(record)) {
+      const message = firstErrorMessage(value);
+
+      if (message) {
+        return message;
+      }
+    }
+  }
+
+  return null;
 }
 
 export default function PlaceFormDialog({
@@ -107,10 +131,6 @@ export default function PlaceFormDialog({
     resolver: zodResolver(createPlaceSchema),
     defaultValues: emptyValues(),
   });
-
-  const openingHours =
-    useWatch({ control, name: 'openingHours' }) ?? [];
-  const openingHoursErrors = errors.openingHours;
 
   useEffect(() => {
     if (!open) {
@@ -341,65 +361,21 @@ export default function PlaceFormDialog({
         <fieldset className="place-hours">
           <legend className="trip-label">Opening hours</legend>
           <p className="place-hint">
-            Set times in 24-hour format. Mark a day closed when it does not open.
+            Set times in 24-hour format. Add multiple periods per day, mark a
+            day 24 hours, or mark it closed.
           </p>
 
-          <div className="place-hours-list">
-            {ORDERED_WEEKDAYS.map((dayOfWeek, index) => {
-              const dayValues = openingHours[index];
-              const isClosed = dayValues?.isClosed ?? false;
-              const dayErrors = openingHoursErrors?.[index];
-
-              return (
-                <div className="place-hours-row" key={dayOfWeek}>
-                  <span className="place-hours-day">
-                    {DAY_LABELS[dayOfWeek]}
-                  </span>
-
-                  <label className="place-closed-toggle">
-                    <input
-                      type="checkbox"
-                      {...register(`openingHours.${index}.isClosed`)}
-                    />
-                    Closed
-                  </label>
-
-                  <div className="place-hours-times">
-                    <input
-                      className="trip-input"
-                      type="time"
-                      aria-label={`${DAY_LABELS[dayOfWeek]} opening time`}
-                      disabled={isClosed}
-                      aria-invalid={dayErrors?.openTime ? 'true' : 'false'}
-                      {...register(`openingHours.${index}.openTime`)}
-                    />
-                    <span aria-hidden="true">–</span>
-                    <input
-                      className="trip-input"
-                      type="time"
-                      aria-label={`${DAY_LABELS[dayOfWeek]} closing time`}
-                      disabled={isClosed}
-                      aria-invalid={dayErrors?.closeTime ? 'true' : 'false'}
-                      {...register(`openingHours.${index}.closeTime`)}
-                    />
-                  </div>
-
-                  <input
-                    type="hidden"
-                    {...register(`openingHours.${index}.dayOfWeek`, {
-                      valueAsNumber: true,
-                    })}
-                  />
-
-                  {dayErrors?.openTime || dayErrors?.closeTime ? (
-                    <p className="trip-error place-hours-error">
-                      {dayErrors.openTime?.message ?? dayErrors.closeTime?.message}
-                    </p>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
+          <Controller
+            control={control}
+            name="openingHours"
+            render={({ field, fieldState }) => (
+              <OpeningHoursEditor
+                value={field.value}
+                onChange={field.onChange}
+                errorMessage={firstErrorMessage(fieldState.error)}
+              />
+            )}
+          />
         </fieldset>
 
         <div className="trip-form-actions">

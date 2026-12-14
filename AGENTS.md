@@ -20,15 +20,15 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 This is the persistent project knowledge file for AI coding sessions. Read it before changing code. It records verified implementation only; keep it concise and update it after each meaningful phase. Setup, environment, and the public route table live in `README.md` — do not duplicate them here.
 
-Last verified: 2026-12-14, branch `phase-5/geolocation` (Phase 5 implemented on top of `c91c3c7`; working tree not committed).
+Last verified: 2026-12-14, branch `phase-6/open-closed-time` (Phase 6 implemented on top of the merged Phase 5 work; working tree not committed).
 
 ## 1. Project Overview
 
 - **Project name:** Where To First.
 - **Purpose:** A private trip planner for Vrindavan and nearby areas. Users create trips and save tourist locations with coordinates, categories, timezones, and weekly opening hours.
 - **Target users:** Individual travellers and visitors planning a Vrindavan itinerary. Data is private per account; there are no shared or public itineraries yet.
-- **Current scope:** Account registration and login, trip CRUD, and place CRUD nested under trips. A location list is shown inside each trip and can optionally use the browser's current location for straight-line distance display and nearest-first sorting. Maps, routing, live open/closed status, search, and pagination are not implemented.
-- **Product direction:** Keep the existing UI and plain-CSS design. The next planned capability is opening-hours/live-status presentation (Phase 6).
+- **Current scope:** Account registration and login, trip CRUD, and place CRUD nested under trips. A location list is shown inside each trip with live open/closed status computed from each place's weekly schedule and IANA timezone, and can optionally use the browser's current location for straight-line distance display and nearest-first sorting. Maps, routing, search, and pagination are not implemented.
+- **Product direction:** Keep the existing UI and plain-CSS design. Phase 6 is complete; future work should avoid maps/routing/search unless explicitly requested.
 
 ## 2. Technology Stack
 
@@ -48,6 +48,7 @@ Versions below are the installed versions observed during this audit.
 | Styling | Plain CSS, colocated per feature; no Tailwind, CSS-in-JS, or UI kit |
 | Server-only guard | `server-only` `0.0.1` |
 | Tests | Vitest `5.1.2` (declared `^5.1.2`, installed) |
+| UI tests | `@testing-library/react` `16.3.3`, `@testing-library/dom` `10.4.2`, `jsdom` `29.1.1` (per-file `// @vitest-environment jsdom`) |
 | Linting | ESLint `9.39.0` with `eslint-config-next` `16.5.1` |
 | Runtime | Node.js 20.9+ recommended by `README.md` |
 
@@ -91,6 +92,8 @@ tests/                  Vitest suites and the server-only mock
 - Loading, error, and not-found states use `src/components/shared/LoadingState.tsx`, `ErrorState.tsx`, and route-level `loading.tsx`, `error.tsx`, `not-found.tsx`.
 - Browser geolocation is requested only after an explicit user action in `PlacesSection`. Coordinates stay in client component memory, are used only for the current view, and are never logged or sent to the API/database.
 - Distance ranking is a pure utility in `src/features/trip-places/lib/distance.ts`; the trip places UI defaults to the server's newest-first order.
+- Opening status is computed client-side by the pure `getOpeningStatus()` in `src/features/trip-places/lib/opening-status.ts` from the place's weekly schedule and IANA timezone. One `useNow()` ticker in `PlacesSection` (60s, visibility-change refresh, manual refresh after save) drives all cards; there is no live-status API and status is never persisted.
+- Status colors are always paired with text and an icon; nearest-first sorting must remain independent of status.
 - Do not add a global state library or data-fetching library without an explicit requirement.
 
 ### Backend conventions
@@ -127,7 +130,7 @@ tests/                  Vitest suites and the server-only mock
 - Zod schemas live in `src/features/*/validations` and are the source of inferred input types.
 - `parseOrThrow()` in `src/lib/validations/common.ts` converts Zod failures into `ValidationError` (400). `objectIdSchema` rejects malformed ids before database access.
 - Trip dates are strict `YYYY-MM-DD` strings and must be ordered; stored as UTC midnight dates.
-- Place coordinates accept numeric strings or numbers, then must be finite and in range. Timezones must pass `Intl.DateTimeFormat` validation. Opening hours use 24-hour `HH:mm`, Sunday `0` through Saturday `6`, unique weekdays, and no times required on closed days.
+- Place coordinates accept numeric strings or numbers, then must be finite and in range. Timezones must pass `Intl.DateTimeFormat` validation. Opening hours use 24-hour `HH:mm`, Sunday `0` through Saturday `6`, and unique weekdays. Each day is closed, 24 hours, or has one or more non-overlapping periods; times cannot match, and overnight periods (close at or before open) span midnight.
 - Mongoose schemas repeat key validation as a second line of defense and enforce date/opening-hours rules in `pre('validate')` hooks.
 
 ### Error-handling approach
@@ -143,15 +146,18 @@ Plain CSS imported by the owning layout/component. Shared dialogs and state scre
 
 ### Testing
 
-Vitest runs in the Node environment and aliases `server-only` to `tests/mocks/server-only.ts`. Existing suites mock Mongoose models:
+Vitest defaults to the Node environment, aliases `server-only` to `tests/mocks/server-only.ts`, and opts individual files into jsdom with `// @vitest-environment jsdom`. Existing suites mock Mongoose models:
 
 - `tests/auth-session.test.ts` — session helpers and API authorization.
 - `tests/distance.test.ts` — Haversine calculations, nearest-first ranking/stability, and distance formatting.
+- `tests/opening-status.test.ts` — open/closed/soon status, overnight and multiple periods, 24-hour days, timezones/DST, and unavailable hours.
 - `tests/place-validation.test.ts` — place, opening-hours, timezone, and ObjectId validation.
-- `tests/place.service.test.ts` — place CRUD scoping and normalization.
+- `tests/place.service.test.ts` — place CRUD scoping, normalization, and legacy-schedule backfill.
+- `tests/place-card.test.tsx` — status badge text/icon rendering.
 - `tests/trip-deletion.test.ts` — transaction cascade and no-transaction fallback.
+- `tests/use-now.test.tsx` — ticker interval, visibility refresh, and manual refresh.
 
-There are no automated tests for trip CRUD routes/UI, registration/login flows, health, or React components. Current `npm test` result is 5 files / 54 tests passing.
+There are no automated tests for trip CRUD routes/UI, registration/login flows, or health. Current `npm test` result is 8 files / 83 tests passing.
 
 ## 4. Database Design
 
@@ -164,7 +170,7 @@ There are no automated tests for trip CRUD routes/UI, registration/login flows, 
 | `Place` | `src/models/Place.ts` | `userId`, `tripId` (ObjectId refs), `name` (2–150), `description` (max 2000), `latitude` (−90..90), `longitude` (−180..180), `address` (max 300), `category` (max 80), `imageUrl` (max 2048), `timezone` (max 64), `openingHours` subdocuments. Timestamps. |
 | `RateLimit` | `src/models/RateLimit.ts` | `key` (unique), `count` (min 0), `expiresAt` with TTL index. Window id is embedded in `key`. |
 
-`openingHours` subdocuments omit `_id` and contain `dayOfWeek` (0–6), `isClosed`, `openTime` and `closeTime` (`HH:mm` or `null`). The model rejects duplicate weekdays and missing times on open days.
+`openingHours` subdocuments omit `_id` and contain `dayOfWeek` (0–6), `isClosed`, `is24Hours`, `periods` (`openTime`/`closeTime` `HH:mm`), plus legacy `openTime`/`closeTime` (`HH:mm` or `null`) for documents saved before periods. The model rejects duplicate weekdays, missing periods on open days, matching times, and overlapping periods. `place.service.ts` backfills legacy single-period documents into `periods` on read without a migration.
 
 ### Relationships and ownership
 
@@ -193,7 +199,7 @@ Status reflects verified code, not the existence of a prompt or branch name.
 | Phase 3 | Dashboard and Trip CRUD | Verified complete |
 | Phase 4 | Tourist Location Management | Verified complete |
 | Phase 5 | Geolocation and Distance Sorting | Verified complete |
-| Phase 6 | Opening Hours and Live Status | Partially implemented |
+| Phase 6 | Opening Hours and Live Status | Verified complete |
 
 ### Phase 1 — Project Foundation (verified complete)
 
@@ -202,7 +208,7 @@ Status reflects verified code, not the existence of a prompt or branch name.
 - **Database changes:** Connection helper and health status only; collections are defined by the models introduced in later phases.
 - **API changes:** `GET /api/health` with `200 ok` or `503 degraded`, no infrastructure details.
 - **Technical decisions:** App Router and Server Components by default; strict TypeScript; cached global Mongoose connection; server-only modules; no UI framework; no new dependencies beyond those declared.
-- **Tests:** No phase-specific tests were added; verification after Phase 5 covers lint, typecheck, tests, and the production build.
+- **Tests:** No phase-specific tests were added; verification after Phase 6 covers lint, typecheck, tests, and the production build.
 - **Known issues:** Root metadata still says `Location Tracker`; unused legacy filter CSS remains in `globals.css`; `next.config.ts` is intentionally empty.
 
 ### Phase 2 — Authentication (verified complete)
@@ -212,7 +218,7 @@ Status reflects verified code, not the existence of a prompt or branch name.
 - **Database changes:** `User` collection with unique lowercase email and hidden password hash; `RateLimit` collection with TTL expiry and hashed identifiers.
 - **API changes:** Auth.js handlers plus `POST /api/auth/register` returning `201 { user }`; duplicate email `409 EMAIL_IN_USE`; rate limited `429 RATE_LIMITED`; trip APIs return `401` without a session.
 - **Technical decisions:** Credentials + JWT rather than database sessions; session user id propagated through JWT/session callbacks; server-side session is the only source of identity; no email verification or password reset yet.
-- **Tests:** `tests/auth-session.test.ts` covers missing sessions, sessions without a user id, and authenticated user mapping; it passes as part of the current 54-test suite.
+- **Tests:** `tests/auth-session.test.ts` covers missing sessions, sessions without a user id, and authenticated user mapping; it passes as part of the current 83-test suite.
 - **Known issues:** No email verification, password reset, account settings, or OAuth providers; rate-limit checks require MongoDB, so authentication depends on database availability.
 
 ### Phase 3 — Dashboard and Trip CRUD (verified complete)
@@ -222,7 +228,7 @@ Status reflects verified code, not the existence of a prompt or branch name.
 - **Database changes:** `Trip` collection, date-range validation, and the two compound indexes listed above.
 - **API changes:** `GET/POST /api/trips` and `GET/PATCH/DELETE /api/trips/[tripId]`; `201` on create; `400` malformed ids; `404` missing/foreign trips; trip delete returns the deleted trip.
 - **Technical decisions:** DTO mapping with ISO strings; `YYYY-MM-DD` dates stored as UTC midnight; `force-dynamic` dashboard pages; the home page and `/trips` intentionally render the same dashboard; cascade delete with transaction fallback.
-- **Tests:** `tests/trip-deletion.test.ts` covers transactional cascade, foreign-trip no-op, ordered fallback, and unexpected-error propagation; it passes as part of the current 54-test suite.
+- **Tests:** `tests/trip-deletion.test.ts` covers transactional cascade, foreign-trip no-op, ordered fallback, and unexpected-error propagation; it passes as part of the current 83-test suite.
 - **Known issues:** `/` and `/trips` duplicate the same view; no search, filtering, sorting controls, or pagination; no optimistic rollback beyond error messages.
 
 ### Phase 4 — Tourist Location Management (verified complete)
@@ -232,8 +238,8 @@ Status reflects verified code, not the existence of a prompt or branch name.
 - **Database changes:** `Place` collection with opening-hours subdocuments and the three indexes listed above; trip-delete cascade extended to places.
 - **API changes:** `GET/POST /api/trips/[tripId]/places` and `GET/PATCH/DELETE /api/places/[placeId]`; `201` on create; `400` malformed ids; `404` missing/foreign trip or place; create/list verify trip ownership.
 - **Technical decisions:** Both `tripId` and `userId` are stored on each place; opening hours are normalized, sorted by weekday, and converted to `null` times on closed days; timezone validity is checked with `Intl`; image URLs are restricted to http(s); remote images use a plain `<img>` with an error fallback; no geocoding or map dependency.
-- **Tests:** `tests/place-validation.test.ts` and `tests/place.service.test.ts` cover validation, normalization, ownership scoping, and CRUD behavior; both pass as part of the current 54-test suite.
-- **Known issues:** Opening hours are editable and persisted but not rendered on place cards; there is no live open/closed status; no map, geocoding, image upload, or duplicate-place detection.
+- **Tests:** `tests/place-validation.test.ts` and `tests/place.service.test.ts` cover validation, normalization, ownership scoping, and CRUD behavior; both pass as part of the current 83-test suite.
+- **Known issues:** At Phase 4 completion opening hours were persisted but not shown or evaluated; Phase 6 later added live status. No map, geocoding, image upload, or duplicate-place detection.
 
 ### Phase 5 — Geolocation and Distance Sorting (verified complete)
 
@@ -241,16 +247,18 @@ Status reflects verified code, not the existence of a prompt or branch name.
 - **Important files:** `src/features/trip-places/lib/distance.ts`, `tests/distance.test.ts`, `src/features/trip-places/components/PlacesSection.tsx`, `src/features/trip-places/components/PlaceCard.tsx`, `src/features/trip-places/components/TripPlaces.css`.
 - **Database/API changes:** None. Distance and coordinates are client-only; no fields, endpoints, or payloads were added.
 - **Technical decisions:** Pure `haversineDistanceKm`, stable `rankPlacesByDistance` (distance, then original order), and `formatDistanceKm`. Geolocation options: low accuracy, 10-second timeout, 5-minute cached maximum age. The server-provided newest-first order remains the default and the fallback. UI additions reuse the existing trip/place CSS language.
-- **Tests:** `tests/distance.test.ts` covers known coordinate pairs, zero distance, antipodal points, nearest-first ordering, input immutability, equal-distance stability, empty input, and distance formatting. `npm test` passes 5 files / 54 tests; lint, typecheck, and the production build pass.
+- **Tests:** `tests/distance.test.ts` covers known coordinate pairs, zero distance, antipodal points, nearest-first ordering, input immutability, equal-distance stability, empty input, and distance formatting. `npm test` passes 8 files / 83 tests; lint, typecheck, and the production build pass.
 - **Known issues:** Geolocation generally requires HTTPS or localhost and can be denied by the user. Distances are straight-line/air distance, not travel distance or routes. There is no map, nearest badge across trips, or distance persistence.
 
-### Phase 6 — Opening Hours and Live Status (partially implemented)
+### Phase 6 — Opening Hours and Live Status (verified complete)
 
-- **Implemented:** Weekly schedule fields on `Place`, Zod and Mongoose validation, timezone validation, opening-hours inputs in `PlaceFormDialog`, normalization/sorting in `place.service.ts`, and DTO exposure.
-- **Not implemented:** Displaying the weekly schedule on place cards/details, calculating whether a place is currently open/closed in its timezone, next-opening/closing information, or any periodic UI refresh.
-- **Important files:** `src/models/Place.ts`, `src/features/trip-places/validations/place.ts`, `src/features/trip-places/components/PlaceFormDialog.tsx`, `src/services/place.service.ts`, `src/types/place.ts`.
-- **Database/API changes:** Already included in Phase 4; no live-status endpoint exists.
-- **Known issues:** Opening hours are stored but invisible outside the edit form; no day/time comparison uses the stored timezone yet. This is the next planned phase.
+- **Features:** Each place card shows `Open`, `Closed`, `Closing soon`, `Opens soon`, or `Hours unavailable`, computed from the place's weekly schedule and IANA timezone. Status refreshes from a single 60-second ticker, on tab visibility, and after saving hours. The form supports closed days, 24-hour days, and multiple non-overlapping periods per day, including overnight periods that cross midnight.
+- **Important files:** `src/features/trip-places/lib/opening-status.ts`, `src/features/trip-places/lib/use-now.ts`, `src/features/trip-places/components/PlacesSection.tsx`, `src/features/trip-places/components/PlaceCard.tsx`, `src/features/trip-places/components/PlaceFormDialog.tsx`, `src/features/trip-places/components/OpeningHoursEditor.tsx`, `src/features/trip-places/components/TripPlaces.css`, `src/features/trip-places/validations/place.ts`, `src/models/Place.ts`, `src/services/place.service.ts`, `src/types/place.ts`.
+- **Database changes:** `openingHours` gains `is24Hours` and `periods[]`; legacy `openTime`/`closeTime` stay optional and are normalized into `periods` on read. No migration is required. Mongoose rejects matching times and overlapping periods.
+- **API changes:** None beyond the extended place payload/DTO shape; there is no live-status endpoint.
+- **Technical decisions:** Pure `getOpeningStatus(place, now)` using cached `Intl.DateTimeFormat` `formatToParts`; half-open intervals `[open, close)`; exact open is `Open`, exact close is `Closed`; "soon" means within 60 minutes; intervals touching across days merge so continuous 24-hour coverage is not reported as closing. Locally computed only—never persisted or logged. Status is independent of distance sorting.
+- **Tests:** `tests/opening-status.test.ts`, `tests/place-card.test.tsx`, and `tests/use-now.test.tsx` cover status rules, overnight/multiple/24-hour days, timezones/DST, missing hours, badge rendering, and ticker refresh. `tests/place-validation.test.ts` and `tests/place.service.test.ts` were updated for the new schedule shape. `npm test` passes 8 files / 83 tests; lint, typecheck, and the production build pass.
+- **Known issues:** Weekly schedule details are still not listed on cards, only current status. Status text updates at most once a minute, so a boundary change can be up to a minute late. Timezones/geolocation still depend on browser capabilities.
 
 ## 6. Important Technical Decisions
 
@@ -269,6 +277,8 @@ These are verified conventions that future sessions must respect.
 11. Avoid unnecessary dependencies and overengineering. Prefer existing helpers, services, and components.
 12. Add or update tests for new business logic and run lint/typecheck/build when the toolchain is healthy.
 13. Geolocation is opt-in through an explicit user action; preserve newest-first as the default and fall back to it on permission/availability errors.
+14. Compute opening status client-side with the pure `getOpeningStatus()` utility and refresh with one shared ticker; do not add a live-status API or persist computed status.
+15. Interpret opening periods as half-open `[open, close)` intervals in the place's IANA timezone. Empty schedules are `Hours unavailable`, status colors are always paired with text and an icon, and status must not affect distance sorting.
 
 ## 7. Development Rules for AI Agents
 
@@ -293,6 +303,8 @@ Every future AI agent working on this project must:
 - Health check with database connectivity reporting.
 - Trip list/create/edit/delete, statuses, dates, and trip detail pages, all owner-scoped.
 - Place list/create/edit/delete, coordinates, category, address, image URL, timezone, and opening-hours persistence, all owner- and trip-scoped.
+- Live per-place `Open`/`Closed`/`Closing soon`/`Opens soon`/`Hours unavailable` status from the weekly schedule and IANA timezone, refreshed by one 60-second ticker, on tab visibility, and after saving hours.
+- Multiple opening periods, 24-hour days, closed days, and overnight periods in the place form with backward-compatible legacy normalization.
 - Opt-in `Nearest first` place sorting using temporary browser coordinates, Haversine distances, and per-card distance badges, with `Newest first` as the default.
 - Cascade deletion of a trip's places with transaction fallback.
 - Consistent API envelopes, validation errors, safe logging, and rate limiting.
@@ -300,34 +312,32 @@ Every future AI agent working on this project must:
 
 ### Partially implemented
 
-- Opening hours are stored, validated, editable, and returned by the API, but not displayed or evaluated for live status.
 - The dashboard exists twice (`/` and `/trips`) with the same component.
-- Tests exist for auth sessions, distance logic, place logic, and trip deletion, but not for trip routes/UI, auth routes, or React components.
+- Tests exist for auth sessions, distance logic, place logic, opening status, the now ticker, the status badge, and trip deletion, but not for trip routes/UI, auth routes, or full page flows.
 
 ### Not implemented
 
-- Live open/closed status, next opening time, or weekly schedule display (Phase 6 remainder).
-- Maps, route planning, geocoding, image upload, search, filtering controls, pagination, sharing, or collaboration.
+- Weekly schedule details on cards/details, next opening-closing time as a separate field, maps, route planning, geocoding, image upload, search, filtering controls, pagination, sharing, or collaboration.
 - Email verification, password reset, account settings, or OAuth providers.
 
 ### Known bugs and limitations
 
 - `src/app/layout.tsx` still sets the metadata title to `Location Tracker` instead of the product name.
 - `src/app/globals.css` retains unused legacy `.filter-wrapper`/`.filter-buttons` CSS.
-- Opening hours are not shown on `PlaceCard`; there is no live status.
+- Weekly schedule details are not listed on cards; only the current status and next change within 60 minutes are shown. Status text updates at most once a minute, so a boundary change can be up to a minute late.
 - Browser geolocation generally requires HTTPS or localhost and may be denied or unavailable; the UI falls back to newest-first with an accessible message.
 - Distances are straight-line air distances, not travel routes, and there is no map or persisted/origin history.
-- No API or UI tests cover trip CRUD, registration/login, health, or React components.
+- No API or UI tests cover trip CRUD routes, registration/login, health, or full page flows.
 - Rate limiting depends on MongoDB; if the database is unavailable, login/registration rate-limit checks fail rather than degrade.
 
 ### Next recommended development phase
 
-Implement **Phase 6 — Opening Hours and Live Status** on top of the existing schedule data:
+Implement **Phase 7 — Test Coverage and Hardening** without adding product features:
 
-- Display the weekly opening-hours schedule on place cards or details using the stored IANA timezone.
-- Add a pure, tested utility that determines open/closed status and the next opening/closing time from the current instant and timezone.
-- Define how and when the UI refreshes status; do not add a live-status API or external service unless explicitly requested.
-- Preserve the existing newest-first default and opt-in distance sorting, plain CSS, and dependency-light approach.
+- Add route-handler tests for trip CRUD, registration/login, and health, plus UI/flow tests for trip and place creation and editing.
+- Audit accessibility of dialogs, status badges, and the schedule editor.
+- Do not add maps, routing, geocoding, live-status APIs, or search unless explicitly requested.
+- Preserve the existing architecture, plain CSS, and dependency-light approach.
 
 ## 9. Future Session Workflow
 
@@ -354,4 +364,4 @@ npm test           # Vitest one-shot; requires installed dev dependencies
 npm run build      # production build; runs type checking
 ```
 
-Verification on 2026-12-14 after Phase 5: `npm run lint`, `npm run typecheck`, `npm test` (5 files / 54 tests), and `npm run build` all pass.
+Verification on 2026-12-14 after Phase 6: `npm run lint`, `npm run typecheck`, `npm test` (8 files / 83 tests), and `npm run build` all pass.

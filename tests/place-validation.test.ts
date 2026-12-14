@@ -19,14 +19,14 @@ function validPayload() {
       {
         dayOfWeek: 1,
         isClosed: false,
-        openTime: '08:30',
-        closeTime: '20:00',
+        is24Hours: false,
+        periods: [{ openTime: '08:30', closeTime: '20:00' }],
       },
       {
         dayOfWeek: 2,
         isClosed: true,
-        openTime: '',
-        closeTime: '',
+        is24Hours: false,
+        periods: [],
       },
     ],
   };
@@ -125,19 +125,18 @@ describe('createPlaceSchema', () => {
 
   it('rejects invalid opening and closing times', () => {
     const invalidOpen = validPayload();
-    invalidOpen.openingHours[0].openTime = '8:30';
+    invalidOpen.openingHours[0].periods[0].openTime = '8:30';
 
     const invalidClose = validPayload();
-    invalidClose.openingHours[0].closeTime = '24:00';
+    invalidClose.openingHours[0].periods[0].closeTime = '24:00';
 
     expect(createPlaceSchema.safeParse(invalidOpen).success).toBe(false);
     expect(createPlaceSchema.safeParse(invalidClose).success).toBe(false);
   });
 
-  it('rejects open days without times', () => {
+  it('rejects open days without an opening period', () => {
     const payload = validPayload();
-    payload.openingHours[0].openTime = '';
-    payload.openingHours[0].closeTime = '';
+    payload.openingHours[0].periods = [];
 
     const result = createPlaceSchema.safeParse(payload);
 
@@ -145,8 +144,7 @@ describe('createPlaceSchema', () => {
 
     if (!result.success) {
       const paths = result.error.issues.map((issue) => issue.path.join('.'));
-      expect(paths).toContain('openingHours.0.openTime');
-      expect(paths).toContain('openingHours.0.closeTime');
+      expect(paths).toContain('openingHours.0.periods');
     }
   });
 
@@ -156,9 +154,73 @@ describe('createPlaceSchema', () => {
       {
         dayOfWeek: 3,
         isClosed: true,
-        openTime: '',
-        closeTime: '',
+        is24Hours: false,
+        periods: [],
       },
+    ];
+
+    expect(createPlaceSchema.safeParse(payload).success).toBe(true);
+  });
+
+  it('accepts 24-hour days without periods', () => {
+    const payload = validPayload();
+    payload.openingHours = [
+      {
+        dayOfWeek: 3,
+        isClosed: false,
+        is24Hours: true,
+        periods: [],
+      },
+    ];
+
+    expect(createPlaceSchema.safeParse(payload).success).toBe(true);
+  });
+
+  it('accepts multiple opening periods in a day', () => {
+    const payload = validPayload();
+    payload.openingHours[0].periods = [
+      { openTime: '08:00', closeTime: '12:00' },
+      { openTime: '14:00', closeTime: '18:00' },
+    ];
+
+    const result = createPlaceSchema.safeParse(payload);
+
+    expect(result.success).toBe(true);
+
+    if (result.success) {
+      expect(result.data.openingHours[0].periods).toHaveLength(2);
+    }
+  });
+
+  it('rejects matching opening and closing times', () => {
+    const payload = validPayload();
+    payload.openingHours[0].periods[0].closeTime = '08:30';
+
+    expect(createPlaceSchema.safeParse(payload).success).toBe(false);
+  });
+
+  it('rejects overlapping opening periods', () => {
+    const payload = validPayload();
+    payload.openingHours[0].periods = [
+      { openTime: '08:00', closeTime: '12:00' },
+      { openTime: '11:00', closeTime: '15:00' },
+    ];
+
+    const result = createPlaceSchema.safeParse(payload);
+
+    expect(result.success).toBe(false);
+
+    if (!result.success) {
+      expect(
+        result.error.issues.some((issue) => issue.message.includes('overlap'))
+      ).toBe(true);
+    }
+  });
+
+  it('accepts overnight periods that cross midnight', () => {
+    const payload = validPayload();
+    payload.openingHours[0].periods = [
+      { openTime: '20:00', closeTime: '02:00' },
     ];
 
     expect(createPlaceSchema.safeParse(payload).success).toBe(true);
@@ -169,8 +231,8 @@ describe('createPlaceSchema', () => {
     payload.openingHours.push({
       dayOfWeek: 1,
       isClosed: true,
-      openTime: '',
-      closeTime: '',
+      is24Hours: false,
+      periods: [],
     });
 
     const result = createPlaceSchema.safeParse(payload);
@@ -212,8 +274,8 @@ describe('createPlaceSchema', () => {
     payload.openingHours = Array.from({ length: 8 }, (_, index) => ({
       dayOfWeek: index % 7,
       isClosed: true,
-      openTime: '',
-      closeTime: '',
+      is24Hours: false,
+      periods: [],
     }));
 
     expect(createPlaceSchema.safeParse(payload).success).toBe(false);

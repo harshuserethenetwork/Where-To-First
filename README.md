@@ -136,7 +136,7 @@ Successful responses use `{ "ok": true, "data": { "trip": ... } }` or `{ "ok": t
 
 ## Place Management
 
-Each place belongs to exactly one trip and one authenticated user. A place stores a name, optional description, category, address, and image URL, required latitude and longitude, an IANA timezone, and an optional weekly opening-hours schedule (Sunday = `0` through Saturday = `6`, matching `Date#getDay()`). Closed days do not require opening or closing times, and duplicate weekdays are rejected.
+Each place belongs to exactly one trip and one authenticated user. A place stores a name, optional description, category, address, and image URL, required latitude and longitude, an IANA timezone, and an optional weekly opening-hours schedule (Sunday = `0` through Saturday = `6`, matching `Date#getDay()`). Each weekday is either closed, open 24 hours, or has one or more non-overlapping `HH:mm` periods; overnight periods cross midnight, matching times and duplicate weekdays are rejected, and legacy single-period records are normalized on read.
 
 ```text
 GET    /api/trips/:tripId/places
@@ -150,7 +150,7 @@ Every request requires a session. The user id always comes from the server-side 
 
 Places use a compound `{ tripId: 1, userId: 1 }` index plus indexes for owner listing and trip/name lookup. Deleting a trip cascades to its places inside a MongoDB transaction. If the deployment does not support transactions (for example a standalone local MongoDB), the service falls back to deleting places first and then the trip, so orphaned place records are never left behind.
 
-The trip details page shows the place list with image fallbacks, an empty state, and create, edit, and delete dialogs. After an explicit user action, the list can request the browser's current location, show the straight-line distance on each place card, and sort nearest-first. Coordinates are held only in client memory for the current view and are never sent to the API, logged, or stored.
+The trip details page shows the place list with image fallbacks, an empty state, and create, edit, and delete dialogs. Each card shows a live open/closed status computed in the place's timezone from the saved weekly schedule; it refreshes about once a minute, when the tab becomes visible, and after saving hours. After an explicit user action, the list can also request the browser's current location, show the straight-line distance on each place card, and sort nearest-first. Coordinates are held only in client memory for the current view and are never sent to the API, logged, or stored.
 
 ## Health Check
 

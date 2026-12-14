@@ -86,14 +86,14 @@ const validInput: CreatePlaceInput = {
     {
       dayOfWeek: 1,
       isClosed: false,
-      openTime: '08:30',
-      closeTime: '20:00',
+      is24Hours: false,
+      periods: [{ openTime: '08:30', closeTime: '20:00' }],
     },
     {
       dayOfWeek: 2,
       isClosed: true,
-      openTime: '',
-      closeTime: '',
+      is24Hours: false,
+      periods: [],
     },
   ],
 };
@@ -153,6 +153,62 @@ describe('listPlaces', () => {
     const result = await listPlaces(USER_ID, TRIP_ID);
 
     expect(result).toEqual([]);
+  });
+
+  it('normalizes legacy single-period schedules into periods', async () => {
+    placeModel.find.mockReturnValue(
+      sortableQuery([
+        makePlaceDoc({
+          openingHours: [
+            {
+              dayOfWeek: 1,
+              isClosed: false,
+              openTime: '08:30',
+              closeTime: '20:00',
+            },
+          ],
+        }),
+      ])
+    );
+
+    const result = await listPlaces(USER_ID, TRIP_ID);
+
+    expect(result?.[0].openingHours).toEqual([
+      {
+        dayOfWeek: 1,
+        isClosed: false,
+        is24Hours: false,
+        periods: [{ openTime: '08:30', closeTime: '20:00' }],
+      },
+    ]);
+  });
+
+  it('keeps 24-hour days without periods', async () => {
+    placeModel.find.mockReturnValue(
+      sortableQuery([
+        makePlaceDoc({
+          openingHours: [
+            {
+              dayOfWeek: 1,
+              isClosed: false,
+              is24Hours: true,
+              periods: [],
+            },
+          ],
+        }),
+      ])
+    );
+
+    const result = await listPlaces(USER_ID, TRIP_ID);
+
+    expect(result?.[0].openingHours).toEqual([
+      {
+        dayOfWeek: 1,
+        isClosed: false,
+        is24Hours: true,
+        periods: [],
+      },
+    ]);
   });
 });
 
@@ -257,12 +313,16 @@ describe('updatePlace', () => {
       {
         dayOfWeek: 1,
         isClosed: false,
-        openTime: '08:30',
-        closeTime: '20:00',
+        is24Hours: false,
+        periods: [{ openTime: '08:30', closeTime: '20:00' }],
+        openTime: null,
+        closeTime: null,
       },
       {
         dayOfWeek: 2,
         isClosed: true,
+        is24Hours: false,
+        periods: [],
         openTime: null,
         closeTime: null,
       },

@@ -1,13 +1,21 @@
 import 'server-only';
 import { connectDB } from '@/lib/db/mongoose';
 import { AppError } from '@/lib/errors/app-error';
-import { Place, type PlaceDocument } from '@/models/Place';
+import {
+  Place,
+  type OpeningHoursDayRecord,
+  type PlaceDocument,
+} from '@/models/Place';
 import { Trip } from '@/models/Trip';
 import type {
   CreatePlaceInput,
   UpdatePlaceInput,
 } from '@/features/trip-places/validations/place';
-import type { OpeningHoursDay, PlaceDto } from '@/types/place';
+import type {
+  OpeningHoursDay,
+  OpeningHoursPeriod,
+  PlaceDto,
+} from '@/types/place';
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 
@@ -25,12 +33,36 @@ function nullableText(value: string): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
-function toOpeningHoursDay(day: OpeningHoursDay): OpeningHoursDay {
+function normalizePeriods(day: OpeningHoursDayRecord): OpeningHoursPeriod[] {
+  if (day.isClosed || day.is24Hours) {
+    return [];
+  }
+
+  const stored = (day.periods ?? []).filter(
+    (period) => period.openTime && period.closeTime
+  );
+
+  if (stored.length > 0) {
+    return stored.map((period) => ({
+      openTime: period.openTime,
+      closeTime: period.closeTime,
+    }));
+  }
+
+  // Backfill the single-period shape used by documents saved before periods.
+  if (day.openTime && day.closeTime) {
+    return [{ openTime: day.openTime, closeTime: day.closeTime }];
+  }
+
+  return [];
+}
+
+function toOpeningHoursDay(day: OpeningHoursDayRecord): OpeningHoursDay {
   return {
     dayOfWeek: day.dayOfWeek,
-    isClosed: day.isClosed,
-    openTime: day.isClosed ? null : day.openTime ?? null,
-    closeTime: day.isClosed ? null : day.closeTime ?? null,
+    isClosed: Boolean(day.isClosed),
+    is24Hours: Boolean(day.is24Hours),
+    periods: normalizePeriods(day),
   };
 }
 
@@ -67,8 +99,17 @@ function toPlaceFields(input: CreatePlaceInput | UpdatePlaceInput) {
       .map((day) => ({
         dayOfWeek: day.dayOfWeek,
         isClosed: day.isClosed,
-        openTime: day.isClosed ? null : nullableText(day.openTime),
-        closeTime: day.isClosed ? null : nullableText(day.closeTime),
+        is24Hours: !day.isClosed && day.is24Hours,
+        periods:
+          day.isClosed || day.is24Hours
+            ? []
+            : day.periods.map((period) => ({
+                openTime: nullableText(period.openTime) ?? '',
+                closeTime: nullableText(period.closeTime) ?? '',
+              })),
+        // Clear the legacy fields so reads rely on the canonical shape.
+        openTime: null,
+        closeTime: null,
       })),
   };
 }
