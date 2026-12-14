@@ -1,17 +1,24 @@
 'use client';
 
 import { useState } from 'react';
-import { MapPin, Pencil, Trash2 } from 'lucide-react';
+import { MapPin, Navigation, Pencil, Trash2 } from 'lucide-react';
+import { formatDistanceKm } from '@/features/trip-places/lib/distance';
 import type { PlaceDto } from '@/types/place';
 import './TripPlaces.css';
 
 type PlaceCardProps = {
   place: PlaceDto;
+  distanceKm?: number | null;
   onEdit: (place: PlaceDto) => void;
   onDelete: (place: PlaceDto) => void;
 };
 
-export default function PlaceCard({ place, onEdit, onDelete }: PlaceCardProps) {
+export default function PlaceCard({
+  place,
+  distanceKm = null,
+  onEdit,
+  onDelete,
+}: PlaceCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const showImage = Boolean(place.imageUrl) && !imageFailed;
 
@@ -77,7 +84,18 @@ export default function PlaceCard({ place, onEdit, onDelete }: PlaceCardProps) {
         ) : null}
 
         <p className="place-coordinates">
-          {place.latitude.toFixed(4)}, {place.longitude.toFixed(4)}
+          <span>
+            {place.latitude.toFixed(4)}, {place.longitude.toFixed(4)}
+          </span>
+          {typeof distanceKm === 'number' ? (
+            <span
+              className="place-distance"
+              title="Straight-line distance from your current location"
+            >
+              <Navigation aria-hidden="true" size={12} />
+              {formatDistanceKm(distanceKm)} away
+            </span>
+          ) : null}
           <span className="place-timezone">{place.timezone}</span>
         </p>
       </div>
