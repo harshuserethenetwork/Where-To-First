@@ -150,7 +150,7 @@ Every request requires a session. The user id always comes from the server-side 
 
 Places use a compound `{ tripId: 1, userId: 1 }` index plus indexes for owner listing and trip/name lookup. Deleting a trip cascades to its places inside a MongoDB transaction. If the deployment does not support transactions (for example a standalone local MongoDB), the service falls back to deleting places first and then the trip, so orphaned place records are never left behind.
 
-The trip details page shows the place list with image fallbacks, an empty state, and create, edit, and delete dialogs.
+The trip details page shows the place list with image fallbacks, an empty state, and create, edit, and delete dialogs. After an explicit user action, the list can request the browser's current location, show the straight-line distance on each place card, and sort nearest-first. Coordinates are held only in client memory for the current view and are never sent to the API, logged, or stored.
 
 ## Health Check
 

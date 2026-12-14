@@ -28,6 +28,74 @@
   font-size: 13px;
 }
 
+.place-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.place-sort {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid #e9ecef;
+  border-radius: 10px;
+  background: #f8f9fa;
+}
+
+.place-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #6c757d;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    box-shadow 0.2s;
+}
+
+.place-sort-btn svg {
+  flex: 0 0 auto;
+}
+
+.place-sort-btn:hover:not(:disabled):not(.active) {
+  color: #2c3e50;
+}
+
+.place-sort-btn.active {
+  background: #ffffff;
+  color: #2f6fb2;
+  box-shadow: 0 1px 3px rgba(44, 62, 80, 0.12);
+}
+
+.place-sort-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.place-sort-message {
+  flex: 1 1 220px;
+  min-width: 0;
+  color: #6c757d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.place-sort-message-error {
+  color: #b02a37;
+}
+
 .place-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -150,6 +218,23 @@
   padding-top: 8px;
   border-top: 1px solid #f1f3f5;
   font-size: 12px;
+}
+
+.place-coordinates > span:first-child {
+  white-space: nowrap;
+}
+
+.place-distance {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #2f6fb2;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.place-distance svg {
+  flex: 0 0 auto;
 }
 
 .place-timezone {
@@ -284,6 +369,24 @@
 
   .place-section-heading .trip-btn {
     width: 100%;
+  }
+
+  .place-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .place-sort {
+    width: 100%;
+  }
+
+  .place-sort-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .place-sort-message {
+    flex: none;
   }
 
   .place-grid {

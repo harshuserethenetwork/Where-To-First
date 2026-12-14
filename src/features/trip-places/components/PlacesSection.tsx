@@ -1,11 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { MapPin, Plus } from 'lucide-react';
+import { Clock, LoaderCircle, LocateFixed, MapPin, Plus } from 'lucide-react';
 import DeletePlaceDialog from '@/features/trip-places/components/DeletePlaceDialog';
 import PlaceCard from '@/features/trip-places/components/PlaceCard';
 import PlaceFormDialog from '@/features/trip-places/components/PlaceFormDialog';
+import {
+  rankPlacesByDistance,
+  type Coordinates,
+} from '@/features/trip-places/lib/distance';
 import type { PlaceDto } from '@/types/place';
 import './TripPlaces.css';
 
@@ -14,15 +18,105 @@ type PlacesSectionProps = {
   initialPlaces: PlaceDto[];
 };
 
+type SortMode = 'recent' | 'distance';
+
+function getLocationErrorMessage(error: GeolocationPositionError): string {
+  switch (error.code) {
+    case 1:
+      return 'Location access was denied. Places are still sorted newest first.';
+    case 2:
+      return 'Your current location is unavailable. Please try again.';
+    case 3:
+      return 'Getting your location took too long. Please try again.';
+    default:
+      return 'Unable to get your current location. Please try again.';
+  }
+}
+
 export default function PlacesSection({
   tripId,
   initialPlaces,
 }: PlacesSectionProps) {
   const router = useRouter();
   const [places, setPlaces] = useState(initialPlaces);
+  const [sortMode, setSortMode] = useState<SortMode>('recent');
+  const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingPlace, setEditingPlace] = useState<PlaceDto | null>(null);
   const [deletingPlace, setDeletingPlace] = useState<PlaceDto | null>(null);
+
+  const rankedPlaces = useMemo(
+    () => (userLocation ? rankPlacesByDistance(places, userLocation) : null),
+    [places, userLocation]
+  );
+
+  const distanceByPlaceId = useMemo(() => {
+    if (!rankedPlaces) {
+      return null;
+    }
+
+    return new Map(
+      rankedPlaces.map(({ place, distanceKm }) => [place.id, distanceKm])
+    );
+  }, [rankedPlaces]);
+
+  const visiblePlaces =
+    sortMode === 'distance' && rankedPlaces
+      ? rankedPlaces.map(({ place }) => place)
+      : places;
+
+  function handleSortByRecent() {
+    if (isLocating) {
+      return;
+    }
+
+    setLocationError(null);
+    setSortMode('recent');
+  }
+
+  function handleSortByDistance() {
+    if (isLocating) {
+      return;
+    }
+
+    setLocationError(null);
+
+    if (!navigator.geolocation) {
+      setSortMode('recent');
+      setLocationError('Location access is not supported by this browser.');
+      return;
+    }
+
+    if (userLocation) {
+      setSortMode('distance');
+      return;
+    }
+
+    setIsLocating(true);
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setUserLocation({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        });
+        setSortMode('distance');
+        setIsLocating(false);
+      },
+      (error) => {
+        setIsLocating(false);
+        setSortMode('recent');
+        setLocationError(getLocationErrorMessage(error));
+      },
+      {
+        enableHighAccuracy: false,
+        timeout: 10_000,
+        maximumAge: 5 * 60_000,
+      }
+    );
+  }
 
   function openCreate() {
     setEditingPlace(null);
@@ -84,16 +178,67 @@ export default function PlacesSection({
           </button>
         </div>
       ) : (
-        <div className="place-grid">
-          {places.map((place) => (
-            <PlaceCard
-              key={place.id}
-              place={place}
-              onEdit={openEdit}
-              onDelete={setDeletingPlace}
-            />
-          ))}
-        </div>
+        <>
+          <div className="place-toolbar">
+            <div className="place-sort" role="group" aria-label="Sort locations">
+              <button
+                className={`place-sort-btn${sortMode === 'recent' ? ' active' : ''}`}
+                type="button"
+                aria-pressed={sortMode === 'recent'}
+                onClick={handleSortByRecent}
+                disabled={isLocating}
+              >
+                <Clock aria-hidden="true" size={14} />
+                Newest first
+              </button>
+              <button
+                className={`place-sort-btn${sortMode === 'distance' ? ' active' : ''}`}
+                type="button"
+                aria-pressed={sortMode === 'distance'}
+                onClick={handleSortByDistance}
+                disabled={isLocating}
+              >
+                {isLocating ? (
+                  <LoaderCircle
+                    className="trip-spinner"
+                    aria-hidden="true"
+                    size={14}
+                  />
+                ) : (
+                  <LocateFixed aria-hidden="true" size={14} />
+                )}
+                Nearest first
+              </button>
+            </div>
+
+            {locationError ? (
+              <p className="place-sort-message place-sort-message-error" role="alert">
+                {locationError}
+              </p>
+            ) : isLocating ? (
+              <p className="place-sort-message" role="status">
+                Getting your current location...
+              </p>
+            ) : userLocation ? (
+              <p className="place-sort-message" role="status">
+                Straight-line distances use your current location for this view
+                only.
+              </p>
+            ) : null}
+          </div>
+
+          <div className="place-grid">
+            {visiblePlaces.map((place) => (
+              <PlaceCard
+                key={place.id}
+                place={place}
+                distanceKm={distanceByPlaceId?.get(place.id) ?? null}
+                onEdit={openEdit}
+                onDelete={setDeletingPlace}
+              />
+            ))}
+          </div>
+        </>
       )}
 
       <PlaceFormDialog
