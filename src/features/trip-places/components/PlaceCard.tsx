@@ -4,14 +4,26 @@ import { useState } from 'react';
 import {
   CheckCircle2,
   Clock,
+  Copy,
+  ExternalLink,
   HelpCircle,
   MapPin,
   Navigation,
+  Navigation2,
   Pencil,
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { formatDistanceKm } from '@/features/trip-places/lib/distance';
+import {
+  formatDistanceKm,
+  type Coordinates,
+} from '@/features/trip-places/lib/distance';
+import {
+  DEFAULT_TRAVEL_MODE,
+  buildGoogleMapsDirectionsUrl,
+  formatCoordinate,
+  type TravelMode,
+} from '@/features/trip-places/lib/google-maps-directions';
 import {
   OPENING_STATUS_LABELS,
   formatOpeningStatusDetail,
@@ -33,23 +45,55 @@ type PlaceCardProps = {
   place: PlaceDto;
   distanceKm?: number | null;
   openingStatus?: OpeningStatus | null;
+  origin?: Coordinates | null;
+  travelMode?: TravelMode;
   onEdit: (place: PlaceDto) => void;
   onDelete: (place: PlaceDto) => void;
 };
+
+type CopyState = 'idle' | 'copied' | 'error';
 
 export default function PlaceCard({
   place,
   distanceKm = null,
   openingStatus = null,
+  origin = null,
+  travelMode = DEFAULT_TRAVEL_MODE,
   onEdit,
   onDelete,
 }: PlaceCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
+  const [copyState, setCopyState] = useState<CopyState>('idle');
   const showImage = Boolean(place.imageUrl) && !imageFailed;
   const StatusIcon = openingStatus ? STATUS_ICONS[openingStatus.kind] : null;
   const statusDetail = openingStatus
     ? formatOpeningStatusDetail(openingStatus)
     : null;
+  const directionsUrl = buildGoogleMapsDirectionsUrl({
+    destination: { latitude: place.latitude, longitude: place.longitude },
+    origin,
+    travelMode,
+  });
+  const destinationLabel = `${formatCoordinate(
+    place.latitude
+  )}, ${formatCoordinate(place.longitude)}`;
+
+  async function handleCopyCoordinates() {
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard unavailable');
+      }
+
+      await navigator.clipboard.writeText(
+        `${formatCoordinate(place.latitude)},${formatCoordinate(
+          place.longitude
+        )}`
+      );
+      setCopyState('copied');
+    } catch {
+      setCopyState('error');
+    }
+  }
 
   return (
     <article className="place-card">
@@ -140,6 +184,66 @@ export default function PlaceCard({
           ) : null}
           <span className="place-timezone">{place.timezone}</span>
         </p>
+
+        <div className="place-directions">
+          {directionsUrl ? (
+            <a
+              className="trip-btn trip-btn-secondary place-directions-btn"
+              href={directionsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Get directions to ${place.name} (opens Google Maps in a new tab)`}
+              title="Open Google Maps directions in a new tab"
+            >
+              <Navigation2 aria-hidden="true" size={16} />
+              Get Directions
+              <ExternalLink aria-hidden="true" size={13} />
+            </a>
+          ) : (
+            <p className="place-directions-unavailable">
+              Directions unavailable: this location is missing valid
+              coordinates.
+            </p>
+          )}
+
+          {directionsUrl && origin === null ? (
+            <div className="place-directions-fallback">
+              <span className="place-directions-destination">
+                {place.address ? (
+                  <span className="place-directions-address">
+                    {place.address}
+                  </span>
+                ) : null}
+                <span className="place-directions-coords">
+                  <MapPin aria-hidden="true" size={12} />
+                  {destinationLabel}
+                </span>
+              </span>
+              <button
+                className="trip-icon-btn"
+                type="button"
+                onClick={handleCopyCoordinates}
+                aria-label={`Copy destination coordinates for ${place.name}`}
+                title="Copy destination coordinates"
+              >
+                <Copy size={14} />
+              </button>
+            </div>
+          ) : null}
+
+          {copyState !== 'idle' ? (
+            <p
+              className={`place-copy-status${
+                copyState === 'error' ? ' place-copy-status-error' : ''
+              }`}
+              role="status"
+            >
+              {copyState === 'copied'
+                ? 'Destination coordinates copied.'
+                : 'Could not copy automatically. Select the coordinates and copy them manually.'}
+            </p>
+          ) : null}
+        </div>
       </div>
     </article>
   );
