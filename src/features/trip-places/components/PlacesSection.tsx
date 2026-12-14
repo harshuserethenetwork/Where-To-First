@@ -6,10 +6,15 @@ import { Clock, LoaderCircle, LocateFixed, MapPin, Plus } from 'lucide-react';
 import DeletePlaceDialog from '@/features/trip-places/components/DeletePlaceDialog';
 import PlaceCard from '@/features/trip-places/components/PlaceCard';
 import PlaceFormDialog from '@/features/trip-places/components/PlaceFormDialog';
+import TravelModeSelector from '@/features/trip-places/components/TravelModeSelector';
 import {
   rankPlacesByDistance,
   type Coordinates,
 } from '@/features/trip-places/lib/distance';
+import {
+  DEFAULT_TRAVEL_MODE,
+  type TravelMode,
+} from '@/features/trip-places/lib/google-maps-directions';
 import { getOpeningStatus } from '@/features/trip-places/lib/opening-status';
 import { useNow } from '@/features/trip-places/lib/use-now';
 import type { PlaceDto } from '@/types/place';
@@ -43,6 +48,7 @@ export default function PlacesSection({
   const { now, refresh: refreshNow } = useNow();
   const [places, setPlaces] = useState(initialPlaces);
   const [sortMode, setSortMode] = useState<SortMode>('recent');
+  const [travelMode, setTravelMode] = useState<TravelMode>(DEFAULT_TRAVEL_MODE);
   const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
   const [isLocating, setIsLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -194,35 +200,46 @@ export default function PlacesSection({
       ) : (
         <>
           <div className="place-toolbar">
-            <div className="place-sort" role="group" aria-label="Sort locations">
-              <button
-                className={`place-sort-btn${sortMode === 'recent' ? ' active' : ''}`}
-                type="button"
-                aria-pressed={sortMode === 'recent'}
-                onClick={handleSortByRecent}
-                disabled={isLocating}
+            <div className="place-controls">
+              <div
+                className="place-sort"
+                role="group"
+                aria-label="Sort locations"
               >
-                <Clock aria-hidden="true" size={14} />
-                Newest first
-              </button>
-              <button
-                className={`place-sort-btn${sortMode === 'distance' ? ' active' : ''}`}
-                type="button"
-                aria-pressed={sortMode === 'distance'}
-                onClick={handleSortByDistance}
-                disabled={isLocating}
-              >
-                {isLocating ? (
-                  <LoaderCircle
-                    className="trip-spinner"
-                    aria-hidden="true"
-                    size={14}
-                  />
-                ) : (
-                  <LocateFixed aria-hidden="true" size={14} />
-                )}
-                Nearest first
-              </button>
+                <button
+                  className={`place-sort-btn${sortMode === 'recent' ? ' active' : ''}`}
+                  type="button"
+                  aria-pressed={sortMode === 'recent'}
+                  onClick={handleSortByRecent}
+                  disabled={isLocating}
+                >
+                  <Clock aria-hidden="true" size={14} />
+                  Newest first
+                </button>
+                <button
+                  className={`place-sort-btn${sortMode === 'distance' ? ' active' : ''}`}
+                  type="button"
+                  aria-pressed={sortMode === 'distance'}
+                  onClick={handleSortByDistance}
+                  disabled={isLocating}
+                >
+                  {isLocating ? (
+                    <LoaderCircle
+                      className="trip-spinner"
+                      aria-hidden="true"
+                      size={14}
+                    />
+                  ) : (
+                    <LocateFixed aria-hidden="true" size={14} />
+                  )}
+                  Nearest first
+                </button>
+              </div>
+
+              <TravelModeSelector
+                value={travelMode}
+                onChange={setTravelMode}
+              />
             </div>
 
             {locationError ? (
@@ -235,8 +252,8 @@ export default function PlacesSection({
               </p>
             ) : userLocation ? (
               <p className="place-sort-message" role="status">
-                Straight-line distances use your current location for this view
-                only.
+                Distances and directions use your current location for this
+                view only.
               </p>
             ) : null}
           </div>
@@ -248,6 +265,8 @@ export default function PlacesSection({
                 place={place}
                 distanceKm={distanceByPlaceId?.get(place.id) ?? null}
                 openingStatus={statusByPlaceId?.get(place.id) ?? null}
+                origin={userLocation}
+                travelMode={travelMode}
                 onEdit={openEdit}
                 onDelete={setDeletingPlace}
               />

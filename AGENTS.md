@@ -20,15 +20,15 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 This is the persistent project knowledge file for AI coding sessions. Read it before changing code. It records verified implementation only; keep it concise and update it after each meaningful phase. Setup, environment, and the public route table live in `README.md` — do not duplicate them here.
 
-Last verified: 2026-12-14, branch `phase-6/open-closed-time` (Phase 6 implemented on top of the merged Phase 5 work; working tree not committed).
+Last verified: 2026-12-14, branch `phase-7/google-maps` (Phase 7 implemented on top of the merged Phase 6 work; working tree not committed).
 
 ## 1. Project Overview
 
 - **Project name:** Where To First.
 - **Purpose:** A private trip planner for Vrindavan and nearby areas. Users create trips and save tourist locations with coordinates, categories, timezones, and weekly opening hours.
 - **Target users:** Individual travellers and visitors planning a Vrindavan itinerary. Data is private per account; there are no shared or public itineraries yet.
-- **Current scope:** Account registration and login, trip CRUD, and place CRUD nested under trips. A location list is shown inside each trip with live open/closed status computed from each place's weekly schedule and IANA timezone, and can optionally use the browser's current location for straight-line distance display and nearest-first sorting. Maps, routing, search, and pagination are not implemented.
-- **Product direction:** Keep the existing UI and plain-CSS design. Phase 6 is complete; future work should avoid maps/routing/search unless explicitly requested.
+- **Current scope:** Account registration and login, trip CRUD, and place CRUD nested under trips. A location list is shown inside each trip with live open/closed status computed from each place's weekly schedule and IANA timezone, and can optionally use the browser's current location for straight-line distance display and nearest-first sorting. Each place can open Google Maps driving, walking, bicycling, or transit directions in a new tab, using the place as the destination and the current in-memory location as the origin when available. In-app maps, route planning, search, and pagination are not implemented.
+- **Product direction:** Keep the existing UI and plain-CSS design. Phase 7 is complete; future work should avoid in-app maps, route planning, and search unless explicitly requested.
 
 ## 2. Technology Stack
 
@@ -94,6 +94,7 @@ tests/                  Vitest suites and the server-only mock
 - Distance ranking is a pure utility in `src/features/trip-places/lib/distance.ts`; the trip places UI defaults to the server's newest-first order.
 - Opening status is computed client-side by the pure `getOpeningStatus()` in `src/features/trip-places/lib/opening-status.ts` from the place's weekly schedule and IANA timezone. One `useNow()` ticker in `PlacesSection` (60s, visibility-change refresh, manual refresh after save) drives all cards; there is no live-status API and status is never persisted.
 - Status colors are always paired with text and an icon; nearest-first sorting must remain independent of status.
+- Google Maps directions use a pure URL builder in `src/features/trip-places/lib/google-maps-directions.ts` (no API key, SDK, or network request). The destination always comes from the server `PlaceDto`; the origin is only the in-memory Phase 5 location, omitted when unavailable. The toolbar travel-mode selector is shared by all cards and defaults to driving.
 - Do not add a global state library or data-fetching library without an explicit requirement.
 
 ### Backend conventions
@@ -142,7 +143,7 @@ tests/                  Vitest suites and the server-only mock
 
 ### Styling and UI
 
-Plain CSS imported by the owning layout/component. Shared dialogs and state screens have their own CSS; auth, trips, and places have feature CSS. Distance/sort controls live in `TripPlaces.css` and preserve the existing card/toolbar language. The root title metadata is still the legacy string `Location Tracker` in `src/app/layout.tsx`, and `globals.css` contains unused legacy `.filter-wrapper`/`.filter-buttons` rules. Preserve the design; clean these up only when explicitly in scope.
+Plain CSS imported by the owning layout/component. Shared dialogs and state screens have their own CSS; auth, trips, and places have feature CSS. Distance/sort, travel-mode, and directions controls live in `TripPlaces.css` and preserve the existing card/toolbar language. The root title metadata is still the legacy string `Location Tracker` in `src/app/layout.tsx`, and `globals.css` contains unused legacy `.filter-wrapper`/`.filter-buttons` rules. Preserve the design; clean these up only when explicitly in scope.
 
 ### Testing
 
@@ -153,11 +154,13 @@ Vitest defaults to the Node environment, aliases `server-only` to `tests/mocks/s
 - `tests/opening-status.test.ts` — open/closed/soon status, overnight and multiple periods, 24-hour days, timezones/DST, and unavailable hours.
 - `tests/place-validation.test.ts` — place, opening-hours, timezone, and ObjectId validation.
 - `tests/place.service.test.ts` — place CRUD scoping, normalization, and legacy-schedule backfill.
-- `tests/place-card.test.tsx` — status badge text/icon rendering.
+- `tests/place-card.test.tsx` — status badge rendering, directions URL/anchor behavior, and destination copy fallback.
+- `tests/travel-mode-selector.test.tsx` — rendered modes, active state, and change callback.
+- `tests/google-maps-directions.test.ts` — URL building, travel modes, origin omission, coordinate rounding, and invalid destinations.
 - `tests/trip-deletion.test.ts` — transaction cascade and no-transaction fallback.
 - `tests/use-now.test.tsx` — ticker interval, visibility refresh, and manual refresh.
 
-There are no automated tests for trip CRUD routes/UI, registration/login flows, or health. Current `npm test` result is 8 files / 83 tests passing.
+There are no automated tests for trip CRUD routes/UI, registration/login flows, or health. Current `npm test` result is 10 files / 103 tests passing.
 
 ## 4. Database Design
 
@@ -200,6 +203,8 @@ Status reflects verified code, not the existence of a prompt or branch name.
 | Phase 4 | Tourist Location Management | Verified complete |
 | Phase 5 | Geolocation and Distance Sorting | Verified complete |
 | Phase 6 | Opening Hours and Live Status | Verified complete |
+| Phase 7 | Google Maps Navigation and Directions | Verified complete |
+| Phase 8 | Test Coverage and Hardening | Not started |
 
 ### Phase 1 — Project Foundation (verified complete)
 
@@ -260,6 +265,15 @@ Status reflects verified code, not the existence of a prompt or branch name.
 - **Tests:** `tests/opening-status.test.ts`, `tests/place-card.test.tsx`, and `tests/use-now.test.tsx` cover status rules, overnight/multiple/24-hour days, timezones/DST, missing hours, badge rendering, and ticker refresh. `tests/place-validation.test.ts` and `tests/place.service.test.ts` were updated for the new schedule shape. `npm test` passes 8 files / 83 tests; lint, typecheck, and the production build pass.
 - **Known issues:** Weekly schedule details are still not listed on cards, only current status. Status text updates at most once a minute, so a boundary change can be up to a minute late. Timezones/geolocation still depend on browser capabilities.
 
+### Phase 7 — Google Maps Navigation and Directions (verified complete)
+
+- **Features:** Every place card has a `Get Directions` action that opens Google Maps directions in a new tab. The place is always the destination; the Phase 5 in-memory browser location is used as the origin when available and omitted otherwise. A shared toolbar selector switches all cards between driving (default), walking, bicycling, and transit. When no location is available, a copy-coordinates fallback lets the user copy the destination. Invalid coordinates hide the directions link and show an accessible fallback message.
+- **Important files:** `src/features/trip-places/lib/google-maps-directions.ts`, `src/features/trip-places/components/TravelModeSelector.tsx`, `src/features/trip-places/components/PlaceCard.tsx`, `src/features/trip-places/components/PlacesSection.tsx`, `src/features/trip-places/components/TripPlaces.css`, `tests/google-maps-directions.test.ts`, `tests/travel-mode-selector.test.tsx`, `tests/place-card.test.tsx`.
+- **Database/API changes:** None. No models, services, endpoints, or payloads were added; directions are external links.
+- **Technical decisions:** Pure `buildGoogleMapsDirectionsUrl()` using `URL`/`URLSearchParams` against `https://www.google.com/maps/dir/` with `api=1`, `destination`, optional `origin`, and `travelmode`. No API key, SDK, fetch, or backend proxy. Coordinates show up to six decimals with trailing zeros trimmed; invalid destinations return `null`. The link uses `target="_blank"` and `rel="noopener noreferrer"` with a descriptive accessible name.
+- **Tests:** `tests/google-maps-directions.test.ts` covers URL shape, all travel modes, origin omission, rounding/encoding, and invalid destinations; `tests/travel-mode-selector.test.tsx` covers rendering, active state, and change events; `tests/place-card.test.tsx` covers the link anchor, origin/mode passthrough, invalid-coordinate fallback, and copy success/failure. `npm test` passes 10 files / 103 tests; lint, typecheck, and the production build pass.
+- **Known issues:** Directions open externally in Google Maps, so their accuracy and regional mode support depend on Google. There is no in-app map, travel time, road distance, route optimization, or multi-stop planning. GPS origin is still opt-in via the Phase 5 nearest-first control.
+
 ## 6. Important Technical Decisions
 
 These are verified conventions that future sessions must respect.
@@ -279,6 +293,7 @@ These are verified conventions that future sessions must respect.
 13. Geolocation is opt-in through an explicit user action; preserve newest-first as the default and fall back to it on permission/availability errors.
 14. Compute opening status client-side with the pure `getOpeningStatus()` utility and refresh with one shared ticker; do not add a live-status API or persist computed status.
 15. Interpret opening periods as half-open `[open, close)` intervals in the place's IANA timezone. Empty schedules are `Hours unavailable`, status colors are always paired with text and an icon, and status must not affect distance sorting.
+16. Open Google Maps directions through a plain URL built by the pure `buildGoogleMapsDirectionsUrl()` utility; do not add a Maps SDK, API key, backend proxy, or in-app map for this. Reuse the in-memory Phase 5 location as the origin only when available.
 
 ## 7. Development Rules for AI Agents
 
@@ -306,6 +321,7 @@ Every future AI agent working on this project must:
 - Live per-place `Open`/`Closed`/`Closing soon`/`Opens soon`/`Hours unavailable` status from the weekly schedule and IANA timezone, refreshed by one 60-second ticker, on tab visibility, and after saving hours.
 - Multiple opening periods, 24-hour days, closed days, and overnight periods in the place form with backward-compatible legacy normalization.
 - Opt-in `Nearest first` place sorting using temporary browser coordinates, Haversine distances, and per-card distance badges, with `Newest first` as the default.
+- Per-place Google Maps directions in a new tab with driving/walking/bicycling/transit selection, using the in-memory location as origin when available and a copy-coordinates fallback otherwise.
 - Cascade deletion of a trip's places with transaction fallback.
 - Consistent API envelopes, validation errors, safe logging, and rate limiting.
 - Lint, typecheck, tests, and the production build pass.
@@ -313,11 +329,11 @@ Every future AI agent working on this project must:
 ### Partially implemented
 
 - The dashboard exists twice (`/` and `/trips`) with the same component.
-- Tests exist for auth sessions, distance logic, place logic, opening status, the now ticker, the status badge, and trip deletion, but not for trip routes/UI, auth routes, or full page flows.
+- Tests exist for auth sessions, distance logic, place logic, opening status, the now ticker, the status badge, Google Maps URL building, the travel-mode selector, and trip deletion, but not for trip routes/UI, auth routes, or full page flows.
 
 ### Not implemented
 
-- Weekly schedule details on cards/details, next opening-closing time as a separate field, maps, route planning, geocoding, image upload, search, filtering controls, pagination, sharing, or collaboration.
+- Weekly schedule details on cards/details, next opening-closing time as a separate field, in-app maps, route planning, travel time, road distance, geocoding, image upload, search, filtering controls, pagination, sharing, or collaboration.
 - Email verification, password reset, account settings, or OAuth providers.
 
 ### Known bugs and limitations
@@ -327,16 +343,17 @@ Every future AI agent working on this project must:
 - Weekly schedule details are not listed on cards; only the current status and next change within 60 minutes are shown. Status text updates at most once a minute, so a boundary change can be up to a minute late.
 - Browser geolocation generally requires HTTPS or localhost and may be denied or unavailable; the UI falls back to newest-first with an accessible message.
 - Distances are straight-line air distances, not travel routes, and there is no map or persisted/origin history.
+- Google Maps directions open externally; accuracy and travel-mode availability depend on Google, and no travel time or road distance is computed or stored.
 - No API or UI tests cover trip CRUD routes, registration/login, health, or full page flows.
 - Rate limiting depends on MongoDB; if the database is unavailable, login/registration rate-limit checks fail rather than degrade.
 
 ### Next recommended development phase
 
-Implement **Phase 7 — Test Coverage and Hardening** without adding product features:
+Implement **Phase 8 — Test Coverage and Hardening** without adding product features:
 
 - Add route-handler tests for trip CRUD, registration/login, and health, plus UI/flow tests for trip and place creation and editing.
-- Audit accessibility of dialogs, status badges, and the schedule editor.
-- Do not add maps, routing, geocoding, live-status APIs, or search unless explicitly requested.
+- Audit accessibility of dialogs, status badges, the schedule editor, and the directions/travel-mode controls.
+- Do not add in-app maps, routing, geocoding, live-status APIs, or search unless explicitly requested.
 - Preserve the existing architecture, plain CSS, and dependency-light approach.
 
 ## 9. Future Session Workflow
@@ -364,4 +381,4 @@ npm test           # Vitest one-shot; requires installed dev dependencies
 npm run build      # production build; runs type checking
 ```
 
-Verification on 2026-12-14 after Phase 6: `npm run lint`, `npm run typecheck`, `npm test` (8 files / 83 tests), and `npm run build` all pass.
+Verification on 2026-12-14 after Phase 7: `npm run lint`, `npm run typecheck`, `npm test` (10 files / 103 tests), and `npm run build` all pass.

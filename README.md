@@ -152,6 +152,8 @@ Places use a compound `{ tripId: 1, userId: 1 }` index plus indexes for owner li
 
 The trip details page shows the place list with image fallbacks, an empty state, and create, edit, and delete dialogs. Each card shows a live open/closed status computed in the place's timezone from the saved weekly schedule; it refreshes about once a minute, when the tab becomes visible, and after saving hours. After an explicit user action, the list can also request the browser's current location, show the straight-line distance on each place card, and sort nearest-first. Coordinates are held only in client memory for the current view and are never sent to the API, logged, or stored.
 
+Each place card also links to Google Maps directions in a new tab, with driving, walking, bicycling, or transit selected from the shared toolbar. The place is always the destination; the temporary browser location is used as the origin when available and omitted otherwise. When no origin is available, the card offers a copy-coordinates fallback. Directions use a plain URL with no API key, SDK, backend request, in-app map, or stored route data.
+
 ## Health Check
 
 The health endpoint is available at:
@@ -292,6 +294,7 @@ Users, rate-limit counters, trips, and places are persisted in MongoDB. Places a
 - The Mongoose connection is cached globally to reuse connections and survive development hot reloads.
 - Trip and place data access is centralized in `trip.service.ts` and `place.service.ts`, scoped by session user id. Deleting a trip removes its places transactionally, with a documented fallback for deployments without transactions.
 - Place CRUD UI lives in `src/features/trip-places`; the home page and `/trips` both render the trip dashboard from MongoDB.
+- Google Maps directions are built client-side by `buildGoogleMapsDirectionsUrl()` as a plain deep link; no API key, Maps SDK, network call, or in-app map is used.
 - Unit tests use Vitest with mocked Mongoose models; `server-only` is aliased to a no-op in `vitest.config.ts`.
 - API routes return consistent `{ ok, data }` or `{ ok, error }` responses.
 - Errors are centralized and mapped to safe public messages.
