@@ -1,9 +1,16 @@
+export type OpeningHoursPeriod = {
+  /** 24-hour HH:mm */
+  openTime: string;
+  /** 24-hour HH:mm. A value at or before openTime spans past midnight. */
+  closeTime: string;
+};
+
 export type OpeningHoursDay = {
   /** 0 = Sunday, 1 = Monday, ... 6 = Saturday (matches Date#getDay). */
   dayOfWeek: number;
   isClosed: boolean;
-  openTime: string | null;
-  closeTime: string | null;
+  is24Hours: boolean;
+  periods: OpeningHoursPeriod[];
 };
 
 export type PlaceDto = {

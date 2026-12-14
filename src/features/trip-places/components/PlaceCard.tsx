@@ -1,14 +1,38 @@
 'use client';
 
 import { useState } from 'react';
-import { MapPin, Navigation, Pencil, Trash2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clock,
+  HelpCircle,
+  MapPin,
+  Navigation,
+  Pencil,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
 import { formatDistanceKm } from '@/features/trip-places/lib/distance';
+import {
+  OPENING_STATUS_LABELS,
+  formatOpeningStatusDetail,
+  type OpeningStatus,
+  type OpeningStatusKind,
+} from '@/features/trip-places/lib/opening-status';
 import type { PlaceDto } from '@/types/place';
 import './TripPlaces.css';
+
+const STATUS_ICONS: Record<OpeningStatusKind, typeof CheckCircle2> = {
+  open: CheckCircle2,
+  closed: XCircle,
+  'closing-soon': Clock,
+  'opening-soon': Clock,
+  unavailable: HelpCircle,
+};
 
 type PlaceCardProps = {
   place: PlaceDto;
   distanceKm?: number | null;
+  openingStatus?: OpeningStatus | null;
   onEdit: (place: PlaceDto) => void;
   onDelete: (place: PlaceDto) => void;
 };
@@ -16,11 +40,16 @@ type PlaceCardProps = {
 export default function PlaceCard({
   place,
   distanceKm = null,
+  openingStatus = null,
   onEdit,
   onDelete,
 }: PlaceCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const showImage = Boolean(place.imageUrl) && !imageFailed;
+  const StatusIcon = openingStatus ? STATUS_ICONS[openingStatus.kind] : null;
+  const statusDetail = openingStatus
+    ? formatOpeningStatusDetail(openingStatus)
+    : null;
 
   return (
     <article className="place-card">
@@ -81,6 +110,19 @@ export default function PlaceCard({
 
         {place.description ? (
           <p className="place-description">{place.description}</p>
+        ) : null}
+
+        {openingStatus && StatusIcon ? (
+          <p
+            className={`place-status place-status-${openingStatus.kind}`}
+            title={`${OPENING_STATUS_LABELS[openingStatus.kind]} in ${place.timezone}`}
+          >
+            <StatusIcon aria-hidden="true" size={14} />
+            <span>{OPENING_STATUS_LABELS[openingStatus.kind]}</span>
+            {statusDetail ? (
+              <span className="place-status-detail">{statusDetail}</span>
+            ) : null}
+          </p>
         ) : null}
 
         <p className="place-coordinates">

@@ -7,7 +7,17 @@ import {
   type Model,
   type Types,
 } from 'mongoose';
-import type { OpeningHoursDay } from '@/types/place';
+import type { OpeningHoursPeriod } from '@/types/place';
+
+export interface OpeningHoursDayRecord {
+  dayOfWeek: number;
+  isClosed: boolean;
+  is24Hours?: boolean;
+  periods?: OpeningHoursPeriod[];
+  /** Legacy single-period fields kept for previously stored documents. */
+  openTime?: string | null;
+  closeTime?: string | null;
+}
 
 export interface Place {
   userId: Types.ObjectId;
@@ -20,14 +30,65 @@ export interface Place {
   category?: string | null;
   imageUrl?: string | null;
   timezone: string;
-  openingHours: OpeningHoursDay[];
+  openingHours: OpeningHoursDayRecord[];
   createdAt: Date;
   updatedAt: Date;
 }
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-const openingHoursDaySchema = new Schema<OpeningHoursDay>(
+function timeToMinutes(time: string): number {
+  const [hours, minutes] = time.split(':').map(Number);
+
+  return hours * 60 + minutes;
+}
+
+function hasOverlappingPeriods(periods: OpeningHoursPeriod[]): boolean {
+  const segments = periods
+    .flatMap((period): Array<[number, number]> => {
+      const open = timeToMinutes(period.openTime);
+      const close = timeToMinutes(period.closeTime);
+
+      return close > open
+        ? [[open, close]]
+        : [
+            [open, 24 * 60],
+            [0, close],
+          ];
+    })
+    .sort((left, right) => left[0] - right[0]);
+  let previousEnd = -1;
+
+  for (const [start, end] of segments) {
+    if (start < previousEnd) {
+      return true;
+    }
+
+    previousEnd = Math.max(previousEnd, end);
+  }
+
+  return false;
+}
+
+const openingHoursPeriodSchema = new Schema<OpeningHoursPeriod>(
+  {
+    openTime: {
+      type: String,
+      required: true,
+      match: [TIME_PATTERN, 'Opening time must use 24-hour HH:mm format.'],
+    },
+    closeTime: {
+      type: String,
+      required: true,
+      match: [TIME_PATTERN, 'Closing time must use 24-hour HH:mm format.'],
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+const openingHoursDaySchema = new Schema<OpeningHoursDayRecord>(
   {
     dayOfWeek: {
       type: Number,
@@ -39,6 +100,14 @@ const openingHoursDaySchema = new Schema<OpeningHoursDay>(
       type: Boolean,
       required: true,
       default: false,
+    },
+    is24Hours: {
+      type: Boolean,
+      default: false,
+    },
+    periods: {
+      type: [openingHoursPeriodSchema],
+      default: [],
     },
     openTime: {
       type: String,
@@ -142,16 +211,52 @@ placeSchema.pre('validate', function validateOpeningHours() {
 
     seenDays.add(day.dayOfWeek);
 
-    if (day.isClosed) {
+    if (day.isClosed || day.is24Hours) {
       continue;
     }
 
-    if (!day.openTime || !TIME_PATTERN.test(day.openTime)) {
-      this.invalidate('openingHours', 'Opening time is required for open days.');
+    const storedPeriods = (day.periods ?? []).filter(
+      (period) => period.openTime && period.closeTime
+    );
+    const periods: OpeningHoursPeriod[] = storedPeriods.length
+      ? storedPeriods
+      : day.openTime && day.closeTime
+        ? [{ openTime: day.openTime, closeTime: day.closeTime }]
+        : [];
+
+    if (periods.length === 0) {
+      this.invalidate(
+        'openingHours',
+        'Each open day needs an opening period, 24 hours, or a closed marker.'
+      );
+      continue;
     }
 
-    if (!day.closeTime || !TIME_PATTERN.test(day.closeTime)) {
-      this.invalidate('openingHours', 'Closing time is required for open days.');
+    for (const period of periods) {
+      if (!TIME_PATTERN.test(period.openTime)) {
+        this.invalidate(
+          'openingHours',
+          'Opening time must use 24-hour HH:mm format.'
+        );
+      }
+
+      if (!TIME_PATTERN.test(period.closeTime)) {
+        this.invalidate(
+          'openingHours',
+          'Closing time must use 24-hour HH:mm format.'
+        );
+      }
+
+      if (period.openTime === period.closeTime) {
+        this.invalidate(
+          'openingHours',
+          'Opening and closing times cannot match.'
+        );
+      }
+    }
+
+    if (hasOverlappingPeriods(periods)) {
+      this.invalidate('openingHours', 'Opening periods cannot overlap.');
     }
   }
 });
