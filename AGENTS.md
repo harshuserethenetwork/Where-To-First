@@ -12,7 +12,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 This is the persistent project knowledge file for AI coding sessions. Read it before changing code. It records verified implementation only; keep it concise and update it after each meaningful phase. Setup, environment, and the public route table live in `README.md` — do not duplicate them here.
 
-Last verified: 2026-12-18, branch `v0/application-redesign` (application-wide UI redesign implemented; changes pending commit).
+Last verified: 2026-12-18, branch `v0/home-dashboard-redesign` (Home-only dashboard redesigned; lint, typecheck, and tests pass; local preview blocked by missing development environment values).
 
 ## 1. Project Overview
 
@@ -135,7 +135,7 @@ tests/                  Vitest suites and the server-only mock
 
 ### Styling and UI
 
-Plain CSS imported by the owning layout/component. Shared dialogs and state screens have their own CSS; auth, trips, and places have feature CSS. The shared app shell has responsive Overview/My trips navigation and account/sign-out controls. `/` is a distinct travel overview with a local Vrindavan photo and up to three real recent trips; `/trips` remains the full trip manager with the existing create/edit/delete flows. Trip details use accessible Places/Map/Trip planner tabs; only Places is implemented, while Map and Trip planner explicitly show coming-soon states. Auth screens share the same local photo and visual system. Metadata title/description are set in `src/app/layout.tsx`. The CSS tokens live in `globals.css`; no UI framework, API, schema, auth, or trip business logic was introduced.
+Plain CSS imported by the owning layout/component. Shared dialogs and state screens have their own CSS; auth, trips, places, and the Home dashboard have feature CSS. `/` has a fixed desktop sidebar with responsive mobile drawer navigation, compact welcome and create-trip actions, a local Vrindavan travel banner, and up to three recent trips rendered from the authenticated user’s real trip DTOs. Home trip cards show destination, dates, status, imagery, and a View Trip link. Overview, My Trips, Create Trip, and Logout are functional; Profile and Settings are intentionally marked Soon because account settings routes do not exist. The existing top navigation and page behavior remain in place for `/trips` and trip details. Trip details use accessible Places/Map/Trip planner tabs; only Places is implemented, while Map and Trip planner explicitly show coming-soon states. Auth screens share the same local photo and visual system. Metadata title/description are set in `src/app/layout.tsx`. The CSS tokens live in `globals.css`; no UI framework, API, schema, auth, or trip business logic was introduced.
 
 ### Testing
 
@@ -307,7 +307,7 @@ Every future AI agent working on this project must:
 ### What currently works
 
 - Registration, login, logout, JWT sessions, protected pages, and authenticated API calls.
-- Responsive editorial UI across auth, overview, trips, and trip details; local Vrindavan photo; accessible trip section tabs with unsupported panels clearly marked as coming soon.
+- Responsive editorial UI across auth, Home overview, trips, and trip details; the Home route has a fixed desktop sidebar/mobile drawer and uses real recent-trip data, while `/trips` keeps its existing navigation and trip-management UI; local Vrindavan imagery; unsupported trip tabs are marked coming soon.
 - Health check with database connectivity reporting.
 - Trip list/create/edit/delete, statuses, dates, and trip detail pages, all owner-scoped.
 - Place list/create/edit/delete, coordinates, category, address, image URL, timezone, and opening-hours persistence, all owner- and trip-scoped.
