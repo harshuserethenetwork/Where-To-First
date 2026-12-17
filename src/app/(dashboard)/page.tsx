@@ -8,5 +8,5 @@ export default async function HomePage() {
   const user = await requireAuth();
   const trips = await listTrips(user.id);
 
-  return <HomeOverview initialTrips={trips} userName={user.name || user.email} />;
+  return <HomeOverview initialTrips={trips} userName={user.name || user.email} userEmail={user.email} />;
 }
