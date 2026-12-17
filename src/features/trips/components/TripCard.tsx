@@ -11,11 +11,12 @@ import './Trips.css';
 
 type TripCardProps = {
   trip: TripDto;
-  onEdit: (trip: TripDto) => void;
-  onDelete: (trip: TripDto) => void;
+  onEdit?: (trip: TripDto) => void;
+  onDelete?: (trip: TripDto) => void;
+  compact?: boolean;
 };
 
-export default function TripCard({ trip, onEdit, onDelete }: TripCardProps) {
+export default function TripCard({ trip, onEdit, onDelete, compact = false }: TripCardProps) {
   return (
     <article className="trip-card">
       <div className="trip-card-header">
@@ -31,7 +32,7 @@ export default function TripCard({ trip, onEdit, onDelete }: TripCardProps) {
             {trip.destination}
           </p>
         </div>
-        <div className="trip-card-actions">
+        {onEdit && onDelete ? <div className="trip-card-actions">
           <button
             className="trip-icon-btn"
             type="button"
@@ -39,7 +40,7 @@ export default function TripCard({ trip, onEdit, onDelete }: TripCardProps) {
             aria-label={`Edit ${trip.name}`}
             title="Edit trip"
           >
-            <Pencil size={16} />
+            <Pencil aria-hidden="true" size={16} />
           </button>
           <button
             className="trip-icon-btn trip-icon-btn-danger"
@@ -48,12 +49,12 @@ export default function TripCard({ trip, onEdit, onDelete }: TripCardProps) {
             aria-label={`Delete ${trip.name}`}
             title="Delete trip"
           >
-            <Trash2 size={16} />
+            <Trash2 aria-hidden="true" size={16} />
           </button>
-        </div>
+        </div> : null}
       </div>
 
-      {trip.description ? (
+      {!compact && trip.description ? (
         <p className="trip-description">{trip.description}</p>
       ) : null}
 

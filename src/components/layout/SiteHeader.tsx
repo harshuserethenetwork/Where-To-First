@@ -2,48 +2,36 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LogOut } from 'lucide-react';
+import { ArrowUpRight, Compass, LogOut } from 'lucide-react';
 import { logoutAction } from '@/features/auth/actions';
 import type { SessionUser } from '@/types/auth';
 
-type SiteHeaderProps = {
-  user?: SessionUser | null;
-};
+type SiteHeaderProps = { user?: SessionUser | null };
 
-function SiteHeader({ user }: SiteHeaderProps) {
+export default function SiteHeader({ user }: SiteHeaderProps) {
   const pathname = usePathname();
-  const isHome = pathname === '/';
-  const isTrips = pathname.startsWith('/trips');
+  const homeActive = pathname === '/';
+  const tripsActive = pathname === '/trips' || pathname.startsWith('/trips/');
 
   return (
-    <div className="app-header">
-      <div className="app-header-top">
-        <h1 className="app-title">Where To First</h1>
-        {user ? (
-          <div className="user-menu">
-            <div className="user-details">
-              <span className="user-name">{user.name || user.email}</span>
-              <span className="user-email">{user.email}</span>
-            </div>
-            <form action={logoutAction}>
-              <button className="logout-button" type="submit">
-                <LogOut aria-hidden="true" size={16} />
-                Sign out
-              </button>
-            </form>
-          </div>
-        ) : null}
-      </div>
-      <div className="nav-tabs">
-        <Link className={`nav-tab ${isHome ? 'active' : ''}`} href="/">
-          Home
-        </Link>
-        <Link className={`nav-tab ${isTrips ? 'active' : ''}`} href="/trips">
-          Trips
-        </Link>
-      </div>
-    </div>
+    <header className="app-header">
+      <Link className="app-brand" href="/" aria-label="Where To First home">
+        <span className="app-brand-mark"><Compass aria-hidden="true" size={21} /></span>
+        <span className="app-brand-name">Where To First<span className="app-brand-dot">.</span></span>
+      </Link>
+      <nav className="nav-tabs" aria-label="Main navigation">
+        <Link className={`nav-tab ${homeActive ? 'active' : ''}`} href="/" aria-current={homeActive ? 'page' : undefined}>Overview</Link>
+        <Link className={`nav-tab ${tripsActive ? 'active' : ''}`} href="/trips" aria-current={tripsActive ? 'page' : undefined}>My trips</Link>
+      </nav>
+      {user ? (
+        <div className="user-menu">
+          <div className="user-avatar" aria-hidden="true">{(user.name || user.email).slice(0, 1).toUpperCase()}</div>
+          <div className="user-details"><span className="user-name">{user.name || user.email}</span><span className="user-email">{user.email}</span></div>
+          <form action={logoutAction}>
+            <button className="logout-button" type="submit" aria-label="Sign out"><LogOut aria-hidden="true" size={17} /><span>Sign out</span><ArrowUpRight className="logout-arrow" aria-hidden="true" size={14} /></button>
+          </form>
+        </div>
+      ) : null}
+    </header>
   );
 }
-
-export default SiteHeader;

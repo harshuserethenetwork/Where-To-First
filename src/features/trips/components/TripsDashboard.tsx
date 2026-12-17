@@ -43,7 +43,7 @@ export default function TripsDashboard({ initialTrips }: TripsDashboardProps) {
   }
 
   return (
-    <section className="trips-page">
+    <main className="trips-page">
       <div className="trips-hero">
         <div>
           <p className="trips-eyebrow">Plan your next journey</p>
@@ -95,6 +95,6 @@ export default function TripsDashboard({ initialTrips }: TripsDashboardProps) {
         onClose={() => setDeletingTrip(null)}
         onDeleted={handleDeleted}
       />
-    </section>
+    </main>
   );
 }

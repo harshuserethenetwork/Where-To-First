@@ -8,19 +8,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-<!-- BEGIN:nextjs-agent-upgrade -->
-
-## Next.js upgrade reminders
-
-Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
-
-<!-- END:nextjs-agent-upgrade -->
-
 # Where To First — AI Project Context
 
 This is the persistent project knowledge file for AI coding sessions. Read it before changing code. It records verified implementation only; keep it concise and update it after each meaningful phase. Setup, environment, and the public route table live in `README.md` — do not duplicate them here.
 
-Last verified: 2026-12-14, branch `phase-7/google-maps` (Phase 7 implemented on top of the merged Phase 6 work; working tree not committed).
+Last verified: 2026-12-18, branch `v0/application-redesign` (application-wide UI redesign implemented; changes pending commit).
 
 ## 1. Project Overview
 
@@ -28,7 +20,7 @@ Last verified: 2026-12-14, branch `phase-7/google-maps` (Phase 7 implemented on 
 - **Purpose:** A private trip planner for Vrindavan and nearby areas. Users create trips and save tourist locations with coordinates, categories, timezones, and weekly opening hours.
 - **Target users:** Individual travellers and visitors planning a Vrindavan itinerary. Data is private per account; there are no shared or public itineraries yet.
 - **Current scope:** Account registration and login, trip CRUD, and place CRUD nested under trips. A location list is shown inside each trip with live open/closed status computed from each place's weekly schedule and IANA timezone, and can optionally use the browser's current location for straight-line distance display and nearest-first sorting. Each place can open Google Maps driving, walking, bicycling, or transit directions in a new tab, using the place as the destination and the current in-memory location as the origin when available. In-app maps, route planning, search, and pagination are not implemented.
-- **Product direction:** Keep the existing UI and plain-CSS design. Phase 7 is complete; future work should avoid in-app maps, route planning, and search unless explicitly requested.
+- **Product direction:** Plain CSS with a calm, editorial travel-planning interface. In-app maps and itinerary planning remain out of backend scope; these tabs are clearly marked as coming soon. Search remains unimplemented unless explicitly requested.
 
 ## 2. Technology Stack
 
@@ -88,7 +80,7 @@ tests/                  Vitest suites and the server-only mock
 - Client mutations use small fetch wrappers (`src/features/*/lib/*-api.ts`) that unwrap `{ ok, data }` and throw an `Error` with the server message on failure. After success, local state is updated and `router.refresh()` re-syncs server data.
 - Forms use React Hook Form with `zodResolver`; inline field errors use `aria-invalid`/`aria-describedby`.
 - Dialogs use the shared `src/components/shared/Dialog.tsx` with `open`, `title`, `description`, `onClose`, and optional `panelClassName`.
-- Use `lucide-react` icons. Keep the current visual design and class naming (`trip-*`, `place-*`, `auth-*`, `app-*`); add CSS beside the feature rather than introducing a styling system.
+- Use `lucide-react` icons and preserve class naming (`trip-*`, `place-*`, `auth-*`, `app-*`); add plain CSS beside each feature. The application UI uses the forest, paper, white, ink, and citrus palette defined in `src/app/globals.css`.
 - Loading, error, and not-found states use `src/components/shared/LoadingState.tsx`, `ErrorState.tsx`, and route-level `loading.tsx`, `error.tsx`, `not-found.tsx`.
 - Browser geolocation is requested only after an explicit user action in `PlacesSection`. Coordinates stay in client component memory, are used only for the current view, and are never logged or sent to the API/database.
 - Distance ranking is a pure utility in `src/features/trip-places/lib/distance.ts`; the trip places UI defaults to the server's newest-first order.
@@ -143,7 +135,7 @@ tests/                  Vitest suites and the server-only mock
 
 ### Styling and UI
 
-Plain CSS imported by the owning layout/component. Shared dialogs and state screens have their own CSS; auth, trips, and places have feature CSS. Distance/sort, travel-mode, and directions controls live in `TripPlaces.css` and preserve the existing card/toolbar language. The root title metadata is still the legacy string `Location Tracker` in `src/app/layout.tsx`, and `globals.css` contains unused legacy `.filter-wrapper`/`.filter-buttons` rules. Preserve the design; clean these up only when explicitly in scope.
+Plain CSS imported by the owning layout/component. Shared dialogs and state screens have their own CSS; auth, trips, and places have feature CSS. The shared app shell has responsive Overview/My trips navigation and account/sign-out controls. `/` is a distinct travel overview with a local Vrindavan photo and up to three real recent trips; `/trips` remains the full trip manager with the existing create/edit/delete flows. Trip details use accessible Places/Map/Trip planner tabs; only Places is implemented, while Map and Trip planner explicitly show coming-soon states. Auth screens share the same local photo and visual system. Metadata title/description are set in `src/app/layout.tsx`. The CSS tokens live in `globals.css`; no UI framework, API, schema, auth, or trip business logic was introduced.
 
 ### Testing
 
@@ -232,9 +224,9 @@ Status reflects verified code, not the existence of a prompt or branch name.
 - **Important files:** `src/app/(dashboard)/layout.tsx`, `src/app/(dashboard)/page.tsx`, `src/app/(dashboard)/trips/page.tsx`, `src/app/(dashboard)/trips/[tripId]/page.tsx`, related `loading.tsx`/`error.tsx`/`not-found.tsx`, `src/app/api/trips/route.ts`, `src/app/api/trips/[tripId]/route.ts`, `src/features/trips/*`, `src/services/trip.service.ts`, `src/models/Trip.ts`, `src/types/trip.ts`.
 - **Database changes:** `Trip` collection, date-range validation, and the two compound indexes listed above.
 - **API changes:** `GET/POST /api/trips` and `GET/PATCH/DELETE /api/trips/[tripId]`; `201` on create; `400` malformed ids; `404` missing/foreign trips; trip delete returns the deleted trip.
-- **Technical decisions:** DTO mapping with ISO strings; `YYYY-MM-DD` dates stored as UTC midnight; `force-dynamic` dashboard pages; the home page and `/trips` intentionally render the same dashboard; cascade delete with transaction fallback.
+- **Technical decisions:** DTO mapping with ISO strings; `YYYY-MM-DD` dates stored as UTC midnight; `force-dynamic` dashboard pages; `/` is a separate overview and `/trips` is the full trip manager; cascade delete with transaction fallback.
 - **Tests:** `tests/trip-deletion.test.ts` covers transactional cascade, foreign-trip no-op, ordered fallback, and unexpected-error propagation; it passes as part of the current 83-test suite.
-- **Known issues:** `/` and `/trips` duplicate the same view; no search, filtering, sorting controls, or pagination; no optimistic rollback beyond error messages.
+- **Known issues:** No search, filtering controls, or pagination; no optimistic rollback beyond error messages.
 
 ### Phase 4 — Tourist Location Management (verified complete)
 
@@ -315,6 +307,7 @@ Every future AI agent working on this project must:
 ### What currently works
 
 - Registration, login, logout, JWT sessions, protected pages, and authenticated API calls.
+- Responsive editorial UI across auth, overview, trips, and trip details; local Vrindavan photo; accessible trip section tabs with unsupported panels clearly marked as coming soon.
 - Health check with database connectivity reporting.
 - Trip list/create/edit/delete, statuses, dates, and trip detail pages, all owner-scoped.
 - Place list/create/edit/delete, coordinates, category, address, image URL, timezone, and opening-hours persistence, all owner- and trip-scoped.
@@ -328,7 +321,7 @@ Every future AI agent working on this project must:
 
 ### Partially implemented
 
-- The dashboard exists twice (`/` and `/trips`) with the same component.
+- Map and Trip planner are labeled coming soon; saved Places and existing directions remain the only implemented trip subview.
 - Tests exist for auth sessions, distance logic, place logic, opening status, the now ticker, the status badge, Google Maps URL building, the travel-mode selector, and trip deletion, but not for trip routes/UI, auth routes, or full page flows.
 
 ### Not implemented
@@ -338,8 +331,7 @@ Every future AI agent working on this project must:
 
 ### Known bugs and limitations
 
-- `src/app/layout.tsx` still sets the metadata title to `Location Tracker` instead of the product name.
-- `src/app/globals.css` retains unused legacy `.filter-wrapper`/`.filter-buttons` CSS.
+- Map and Trip planner panels are intentionally placeholders; no map SDK or itinerary-planning backend was added.
 - Weekly schedule details are not listed on cards; only the current status and next change within 60 minutes are shown. Status text updates at most once a minute, so a boundary change can be up to a minute late.
 - Browser geolocation generally requires HTTPS or localhost and may be denied or unavailable; the UI falls back to newest-first with an accessible message.
 - Distances are straight-line air distances, not travel routes, and there is no map or persisted/origin history.
@@ -381,4 +373,4 @@ npm test           # Vitest one-shot; requires installed dev dependencies
 npm run build      # production build; runs type checking
 ```
 
-Verification on 2026-12-14 after Phase 7: `npm run lint`, `npm run typecheck`, `npm test` (10 files / 103 tests), and `npm run build` all pass.
+Verification on 2026-12-18 after the UI redesign: `npm run lint`, `npm run typecheck`, `npm test` (10 files / 103 tests), and `npm run build` pass when project environment values are sourced. Browser verification covers password visibility, registration navigation, and the mobile registration layout. Authenticated local dashboard verification remains blocked because the Vercel Development environment scope has no required MongoDB/Auth values; the Preview scope does.
